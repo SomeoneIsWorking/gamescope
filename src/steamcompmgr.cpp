@@ -938,6 +938,8 @@ CommitDoneList_t g_steamcompmgr_xdg_done_commits;
 
 
 static std::atomic<bool> s_bCloseFocusedWindowRequested = { false };
+// GAMESCOPE_NESTED_HIDDEN on the root unmaps the nested window; compositing and capture go on.
+static bool s_bNestedHidden = false;
 void steamcompmgr_handle_nested_close_request()
 {
 	if ( !g_bCloseFocusedWindow )
@@ -5778,7 +5780,7 @@ determine_and_apply_focus( global_focus_t *pFocus )
 	{
 		if ( pFocus->focusWindow )
 		{
-			pFocus->GetNestedHints()->SetVisible( true );
+			pFocus->GetNestedHints()->SetVisible( !s_bNestedHidden );
 			if ( previousLocalFocus.focusWindow != pFocus->focusWindow )
 			{
 				pFocus->GetNestedHints()->SetTitle( pFocus->focusWindow->title );
@@ -7791,6 +7793,12 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
 		MakeFocusDirty();
 		hasRepaint = true;
 	}
+	if ( ev->atom == ctx->atoms.gamescopeNestedHidden )
+	{
+		s_bNestedHidden = !!get_prop( ctx, ctx->root, ctx->atoms.gamescopeNestedHidden, 0 );
+		MakeFocusDirty();
+		hasRepaint = true;
+	}
 	if ( ev->atom == ctx->atoms.gamescopeColorLut3DOverride )
 	{
 		std::string path = get_string_prop( ctx, ctx->root, ctx->atoms.gamescopeColorLut3DOverride );
@@ -9377,6 +9385,7 @@ void init_xwayland_ctx(uint32_t serverId, gamescope_xwayland_server_t *xwayland_
 
 	ctx->atoms.gamescopeForceWindowsFullscreen = XInternAtom( ctx->dpy, "GAMESCOPE_FORCE_WINDOWS_FULLSCREEN", false );
 	ctx->atoms.gamescopeHideSteamClient = XInternAtom( ctx->dpy, "GAMESCOPE_HIDE_STEAM_CLIENT", false );
+	ctx->atoms.gamescopeNestedHidden = XInternAtom( ctx->dpy, "GAMESCOPE_NESTED_HIDDEN", false );
 
 	ctx->atoms.gamescopeFrameGen = XInternAtom( ctx->dpy, "GAMESCOPE_FRAMEGEN", false );
 	ctx->atoms.gamescopeFrameGenDll = XInternAtom( ctx->dpy, "GAMESCOPE_FRAMEGEN_DLL", false );
