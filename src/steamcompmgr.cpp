@@ -3211,10 +3211,16 @@ static void paint_pipewire()
 	const uint32_t uCompositeDebugBackup = g_uCompositeDebug;
 	const uint32_t uBackupWidth = currentOutputWidth;
 	const uint32_t uBackupHeight = currentOutputHeight;
+	const int nBackupNestedWidth = g_nNestedWidth;
+	const int nBackupNestedHeight = g_nNestedHeight;
 
 	g_uCompositeDebug = 0;
 	currentOutputWidth = uWidth;
 	currentOutputHeight = uHeight;
+	// The window is fitted to the stream's frame, not to the nested screen: a frame of another
+	// shape than the screen would otherwise get the window at the screen's fit, bordered.
+	g_nNestedWidth = uWidth;
+	g_nNestedHeight = uHeight;
 
 	// Paint the windows we have onto the Pipewire stream.
 	steamcompmgr_win_t *fit = pFocus->overrideWindow;
@@ -3271,6 +3277,8 @@ static void paint_pipewire()
 
 	currentOutputWidth = uBackupWidth;
 	currentOutputHeight = uBackupHeight;
+	g_nNestedWidth = nBackupNestedWidth;
+	g_nNestedHeight = nBackupNestedHeight;
 
 	if ( oPipewireSequence )
 	{
