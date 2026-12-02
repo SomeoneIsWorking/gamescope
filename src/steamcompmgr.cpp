@@ -5352,6 +5352,22 @@ DumpFocusInfo()
 	}
 }
 
+// The mapped window, overlay or not, that asked for the touches starting at the left edge.
+static steamcompmgr_win_t *
+edge_touch_window()
+{
+	gamescope_xwayland_server_t *server = nullptr;
+	for ( size_t i = 0; ( server = wlserver_get_xwayland_server( i ) ); i++ )
+	{
+		for ( steamcompmgr_win_t *w = server->ctx->list; w; w = w->xwayland().next )
+		{
+			if ( w->edgeTouchLeft != 0 && w->xwayland().a.map_state == IsViewable && win_surface( w ) != nullptr )
+				return w;
+		}
+	}
+	return nullptr;
+}
+
 static void
 determine_and_apply_focus( global_focus_t *pFocus )
 {
@@ -5669,6 +5685,14 @@ determine_and_apply_focus( global_focus_t *pFocus )
 		}
 
 		s_ulPreviousGlobalFocusKey = pFocus->ulVirtualFocusKey;
+	}
+
+	if ( pFocus == GetCurrentMouseFocus() )
+	{
+		steamcompmgr_win_t *pEdgeWindow = edge_touch_window();
+		wlserver_lock();
+		wlserver_edge_touch( pEdgeWindow ? pEdgeWindow->main_surface() : nullptr, pEdgeWindow ? pEdgeWindow->edgeTouchLeft : 0 );
+		wlserver_unlock();
 	}
 
 	pid_t newFocusedWindowPID = pFocus->focusWindow ? pFocus->focusWindow->pid : 0;
@@ -6051,6 +6075,7 @@ map_win(xwayland_ctx_t* ctx, Window id, unsigned long sequence)
 	get_win_icon( ctx, w );
 
 	w->inputFocusMode = get_prop(ctx, w->xwayland().id, ctx->atoms.steamInputFocusAtom, 0);
+	w->edgeTouchLeft = get_prop(ctx, w->xwayland().id, ctx->atoms.edgeTouchLeftAtom, 0);
 
 	w->isSteamStreamingClient = get_prop(ctx, w->xwayland().id, ctx->atoms.steamStreamingClientAtom, 0);
 	w->isSteamStreamingClientVideo = get_prop(ctx, w->xwayland().id, ctx->atoms.steamStreamingClientVideoAtom, 0);
@@ -7198,6 +7223,15 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
 		if (w)
 		{
 			w->inputFocusMode = get_prop(ctx, w->xwayland().id, ctx->atoms.steamInputFocusAtom, 0);
+			MakeFocusDirty();
+		}
+	}
+	if (ev->atom == ctx->atoms.edgeTouchLeftAtom )
+	{
+		steamcompmgr_win_t * w = find_win(ctx, ev->window);
+		if (w)
+		{
+			w->edgeTouchLeft = get_prop(ctx, w->xwayland().id, ctx->atoms.edgeTouchLeftAtom, 0);
 			MakeFocusDirty();
 		}
 	}
@@ -9272,6 +9306,7 @@ void init_xwayland_ctx(uint32_t serverId, gamescope_xwayland_server_t *xwayland_
 	/* get atoms */
 	ctx->atoms.steamAtom = XInternAtom(ctx->dpy, STEAM_PROP, false);
 	ctx->atoms.steamInputFocusAtom = XInternAtom(ctx->dpy, "STEAM_INPUT_FOCUS", false);
+	ctx->atoms.edgeTouchLeftAtom = XInternAtom(ctx->dpy, "GAMESCOPE_EDGE_TOUCH_LEFT", false);
 	ctx->atoms.steamTouchClickModeAtom = XInternAtom(ctx->dpy, "STEAM_TOUCH_CLICK_MODE", false);
 	ctx->atoms.gameAtom = XInternAtom(ctx->dpy, GAME_PROP, false);
 	ctx->atoms.overlayAtom = XInternAtom(ctx->dpy, OVERLAY_PROP, false);

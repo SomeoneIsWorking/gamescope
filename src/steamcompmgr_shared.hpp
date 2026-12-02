@@ -132,6 +132,8 @@ struct steamcompmgr_win_t {
 	bool isSteamStreamingClient = false;
 	bool isSteamStreamingClientVideo = false;
 	uint32_t inputFocusMode = 0;
+	// GAMESCOPE_EDGE_TOUCH_LEFT: touches that start this many pixels from the left edge come here.
+	uint32_t edgeTouchLeft = 0;
 	uint32_t appID = 0;
 	uint32_t steamAppID = 0;
 	bool isOverlay = false;

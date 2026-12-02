@@ -136,6 +136,7 @@ struct xwayland_ctx_t final : public gamescope::IWaitable
 		Atom WLSurfaceIDAtom;
 		Atom WMStateAtom;
 		Atom steamInputFocusAtom;
+		Atom edgeTouchLeftAtom;
 		Atom WMChangeStateAtom;
 		Atom steamTouchClickModeAtom;
 		Atom utf8StringAtom;

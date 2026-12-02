@@ -705,6 +705,9 @@ static void handle_wl_surface_destroy( struct wl_listener *l, void *data )
 	if ( surf->wlr == wlserver.mouse_focus_surface )
 		wlserver.mouse_focus_surface = nullptr;
 
+	if ( surf->wlr == wlserver.edge_touch_surface )
+		wlserver.edge_touch_surface = nullptr;
+
 	wlserver_drag_anchor_forget( surf->wlr );
 
 	if ( surf->wlr == wlserver.kb_focus_surface )
@@ -2053,6 +2056,8 @@ static void waylandy_surface_destroy(struct wl_listener *listener, void *data) {
 			wlserver.kb_focus_surface = nullptr;
 		if (wlserver.mouse_focus_surface == info->main_surface)
 			wlserver.mouse_focus_surface = nullptr;
+		if (wlserver.edge_touch_surface == info->main_surface)
+			wlserver.edge_touch_surface = nullptr;
 		wlserver_drag_anchor_forget( info->main_surface );
 		wlserver_surface = get_wl_surface_info(info->main_surface);
 	}
@@ -3351,9 +3356,60 @@ static void apply_touchscreen_orientation(GamescopePanelOrientation orientation,
 	*y = ty;
 }
 
+void wlserver_edge_touch( struct wlr_surface *surface, uint32_t width )
+{
+	assert( wlserver_is_lock_held() );
+
+	wlserver.edge_touch_surface = surface;
+	wlserver.edge_touch_width = width;
+}
+
+// Where the normalised (x, y) falls on the edge window's surface.
+static std::pair<double, double> edge_touch_position( double x, double y, gamescope::IBackendConnector* connector )
+{
+	if ( connector )
+	{
+		apply_touchscreen_orientation( connector->GetCurrentOrientation(), &x, &y );
+	}
+
+	auto [nWidth, nHeight] = wlserver_get_surface_extent( wlserver.edge_touch_surface );
+	return { x * nWidth, y * nHeight };
+}
+
+// Gives the edge window a touch that starts in its band, as a touch whatever the click mode.
+static bool wlserver_edge_touchdown( double x, double y, int touch_id, uint32_t time, gamescope::IBackendConnector* connector )
+{
+	if ( wlserver.edge_touch_surface == nullptr )
+	{
+		return false;
+	}
+
+	auto [sx, sy] = edge_touch_position( x, y, connector );
+	if ( sx >= wlserver.edge_touch_width )
+	{
+		return false;
+	}
+
+	wlr_seat_touch_notify_down( wlserver.wlr.seat, wlserver.edge_touch_surface, time, touch_id, sx, sy );
+	wlserver.edge_touch_ids.insert( touch_id );
+	wlserver.touch_down_ids.insert( touch_id );
+	return true;
+}
+
 void wlserver_touchmotion( double x, double y, int touch_id, uint32_t time, bool bAlwaysWarpCursor, gamescope::IBackendConnector* connector )
 {
 	assert( wlserver_is_lock_held() );
+
+	if ( wlserver.edge_touch_ids.count( touch_id ) > 0 )
+	{
+		if ( wlserver.edge_touch_surface != nullptr )
+		{
+			auto [sx, sy] = edge_touch_position( x, y, connector );
+			wlr_seat_touch_notify_motion( wlserver.wlr.seat, time, touch_id, sx, sy );
+		}
+		bump_input_counter();
+		return;
+	}
 
 	if ( wlserver.mouse_focus_surface != NULL )
 	{
@@ -3414,6 +3470,12 @@ void wlserver_touchmotion( double x, double y, int touch_id, uint32_t time, bool
 void wlserver_touchdown( double x, double y, int touch_id, uint32_t time, gamescope::IBackendConnector* connector )
 {
 	assert( wlserver_is_lock_held() );
+
+	if ( wlserver_edge_touchdown( x, y, touch_id, time, connector ) )
+	{
+		bump_input_counter();
+		return;
+	}
 
 	if ( wlserver.mouse_focus_surface != NULL )
 	{
@@ -3502,6 +3564,7 @@ void wlserver_touchup( int touch_id, uint32_t time )
 		wlr_seat_touch_notify_up( wlserver.wlr.seat, time, touch_id );
 		wlserver.touch_down_ids.erase( touch_id );
 	}
+	wlserver.edge_touch_ids.erase( touch_id );
 
 	wlserver_drag_anchor_release();
 	bump_input_counter();

@@ -184,6 +184,11 @@ struct wlserver_t {
 	bool button_held[ WLSERVER_BUTTON_COUNT ];
 	std::set <uint32_t> touch_down_ids;
 
+	// The window given the touches that start within edge_touch_width of its left edge.
+	struct wlr_surface *edge_touch_surface = nullptr;
+	uint32_t edge_touch_width = 0;
+	std::set <uint32_t> edge_touch_ids;
+
 	// Moves a client made to the surface under the pointer during the current
 	// press, taken back out of the pointer position so its root position holds.
 	struct {
@@ -286,6 +291,8 @@ void wlserver_key( uint32_t key, bool press, uint32_t time );
 void wlserver_set_keyboard_layout( const char *pszLayout );
 
 void wlserver_mousefocus( struct wlr_surface *wlrsurface, int x = 0, int y = 0 );
+// Touches starting within `width` pixels of `surface`'s left edge go to it, whatever has the focus.
+void wlserver_edge_touch( struct wlr_surface *surface, uint32_t width );
 void wlserver_clear_dropdowns();
 void wlserver_notify_dropdown( struct wlr_surface *wlrsurface, int nX, int nY );
 void wlserver_mousemotion( double x, double y, uint32_t time );
