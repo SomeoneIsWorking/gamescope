@@ -186,8 +186,12 @@ static std::vector<const struct spa_pod *> build_format_params(struct spa_pod_bu
 	return params;
 }
 
+// PipeWire thread only: the stream's buffers are dequeued and removed on the same thread.
 static void request_buffer(struct pipewire_state *state)
 {
+	if (!state->streaming || out_buffer.load() != nullptr) {
+		return;
+	}
 	struct pw_buffer *pw_buffer = pw_stream_dequeue_buffer(state->stream);
 	if (!pw_buffer) {
 		pwr_log.errorf("warning: out of buffers");
@@ -331,6 +335,8 @@ static void dispatch_nudge(struct pipewire_state *state, int fd)
 			destroy_buffer(buffer);
 		}
 	}
+
+	request_buffer(state);
 }
 
 static void stream_handle_state_changed(void *data, enum pw_stream_state old_stream_state, enum pw_stream_state stream_state, const char *error)
@@ -349,6 +355,7 @@ static void stream_handle_state_changed(void *data, enum pw_stream_state old_str
 		break;
 	case PW_STREAM_STATE_STREAMING:
 		state->streaming = true;
+		request_buffer(state);
 		break;
 	case PW_STREAM_STATE_ERROR:
 	case PW_STREAM_STATE_UNCONNECTED:
@@ -613,9 +620,11 @@ static void stream_handle_remove_buffer(void *data, struct pw_buffer *pw_buffer)
 {
 	struct pipewire_buffer *buffer = (struct pipewire_buffer *) pw_buffer->user_data;
 
+	// Read before the store: once the buffer reads stale, steamcompmgr may destroy it.
+	const bool copying = buffer->copying;
 	buffer->buffer = nullptr;
 
-	if (!buffer->copying) {
+	if (!copying) {
 		destroy_buffer(buffer);
 	}
 }
@@ -782,11 +791,10 @@ bool pipewire_is_streaming()
 
 struct pipewire_buffer *dequeue_pipewire_buffer(void)
 {
-	struct pipewire_state *state = &pipewire_state;
-	if (state->streaming) {
-		request_buffer(state);
-	}
-	return out_buffer.exchange(nullptr);
+	struct pipewire_buffer *buffer = out_buffer.exchange(nullptr);
+	// The PipeWire thread dequeues the next one.
+	nudge_pipewire();
+	return buffer;
 }
 
 void push_pipewire_buffer(struct pipewire_buffer *buffer)
