@@ -5073,12 +5073,25 @@ void xwayland_ctx_t::DetermineAndApplyFocus( const std::vector< steamcompmgr_win
 	// X routes input by stacking, and only mapped windows take part. GTK4 keeps
 	// its unmapped popups stacked above their parent, so raising over one of
 	// those just trades ConfigureNotify events with the client forever.
+	// The window taking the left edge's touches stays over the pick, as X gives a touch to the
+	// window on top; its input shape leaves it the edge alone.
+	steamcompmgr_win_t *pEdgeWindow = nullptr;
 	size_t nWindowCount = 0;
 	steamcompmgr_win_t *pFirstMapped = nullptr;
+	steamcompmgr_win_t *pTopMapped = nullptr;
 	for ( steamcompmgr_win_t *pWindow = ctx->list; pWindow; pWindow = pWindow->xwayland().next )
 	{
 		++nWindowCount;
-		if ( !pFirstMapped && pWindow->xwayland().a.map_state == IsViewable )
+		if ( pWindow->xwayland().a.map_state != IsViewable )
+			continue;
+		if ( !pTopMapped )
+			pTopMapped = pWindow;
+		if ( !pEdgeWindow && pWindow != inputFocus && pWindow->edgeTouchLeft != 0 )
+		{
+			pEdgeWindow = pWindow;
+			continue;
+		}
+		if ( !pFirstMapped )
 			pFirstMapped = pWindow;
 	}
 
@@ -5109,7 +5122,7 @@ void xwayland_ctx_t::DetermineAndApplyFocus( const std::vector< steamcompmgr_win
 		bool bSeenBase = false;
 		for ( steamcompmgr_win_t *pWindow = ctx->list; !bNeedsRestack && pWindow; pWindow = pWindow->xwayland().next )
 		{
-			if ( pWindow->xwayland().a.map_state != IsViewable || pWindow == inputFocus )
+			if ( pWindow->xwayland().a.map_state != IsViewable || pWindow == inputFocus || pWindow == pEdgeWindow )
 				continue;
 			if ( pWindow == mouseBaseWindow )
 				bSeenBase = true;
@@ -5133,6 +5146,9 @@ void xwayland_ctx_t::DetermineAndApplyFocus( const std::vector< steamcompmgr_win
 	}
 	else if ( pFirstMapped != inputFocus )
 		inputFocus->Raise();
+
+	if ( pEdgeWindow && ( pTopMapped != pEdgeWindow || pFirstMapped != inputFocus ) )
+		pEdgeWindow->Raise();
 
 	wlserver_lock();
 	bool bDragging = wlserver.drag_anchor.surface && wlserver.drag_anchor.surface == w->main_surface();
