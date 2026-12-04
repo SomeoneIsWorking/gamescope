@@ -5460,6 +5460,7 @@ determine_and_apply_focus( global_focus_t *pFocus )
 
 	XChangeProperty( root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeFocusableWindowsAtom, XA_CARDINAL, 32, PropModeReplace,
 					 (unsigned char *)focusable_windows.data(), focusable_windows.size() );
+	wlserver_send_focusable_windows( std::vector<uint32_t>( focusable_windows.begin(), focusable_windows.end() ) );
 
 	gameFocused = pick_primary_focus_and_override( pFocus, root_ctx->focusControlWindow, vecPossibleFocusWindows, true, vecFocuscontrolAppIDs,
 		pFocus->ulVirtualFocusKey,
@@ -5772,6 +5773,7 @@ determine_and_apply_focus( global_focus_t *pFocus )
 
 		XChangeProperty( root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeFocusedWindowAtom, XA_CARDINAL, 32, PropModeReplace,
 						(unsigned char *)&focusedWindow, focusedWindow != 0 ? 1 : 0 );
+		wlserver_send_focused_window( (uint32_t)focusedWindow );
 
 		XChangeProperty( root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeFocusDisplay, XA_CARDINAL, 32, PropModeReplace,
 						(unsigned char *)focused_display, strlen(focused_display) + 1 );

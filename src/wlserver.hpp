@@ -231,6 +231,10 @@ struct wlserver_t {
 	std::vector<NonToplevelCommit_t> non_toplevel_deferred_commits;
 
 	std::vector<wl_resource*> gamescope_controls;
+	std::vector<wl_resource*> gamescope_windows;
+	// The last focusable (window, app id, pid) triples and focused window sent to gamescope_windows.
+	std::vector<uint32_t> focusable_windows;
+	uint32_t focused_window = 0;
 	std::unordered_map< uint32_t, std::vector<wl_resource*> > app_perf_requests;
 
 	std::atomic<bool> bWaylandServerRunning = { false };
@@ -350,6 +354,9 @@ void wlserver_app_presented( uint32_t app_id, uint64_t frametime_ns );
 void wlserver_shutdown();
 
 void wlserver_send_gamescope_control( wl_resource *control );
+// Tells gamescope_windows clients of a new focusable list or focused window; takes the lock.
+void wlserver_send_focusable_windows( const std::vector<uint32_t> &triples );
+void wlserver_send_focused_window( uint32_t window );
 
 void wlserver_set_frame_limiter_state( uint32_t uState );
 uint32_t wlserver_get_frame_limiter_state( void );

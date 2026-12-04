@@ -55,6 +55,7 @@
 #include "gamescope-xwayland-protocol.h"
 #include "gamescope-pipewire-protocol.h"
 #include "gamescope-control-protocol.h"
+#include "gamescope-windows-protocol.h"
 #include "gamescope-private-protocol.h"
 #include "gamescope-swapchain-protocol.h"
 #include "presentation-time-protocol.h"
@@ -1546,6 +1547,75 @@ static void create_gamescope_control( void )
 }
 
 ////////////////////////
+// gamescope_windows
+////////////////////////
+
+static void gamescope_windows_send_focusable_to( wl_resource *resource )
+{
+	struct wl_array triples;
+	wl_array_init( &triples );
+	const size_t size = wlserver.focusable_windows.size() * sizeof( uint32_t );
+	if ( size != 0 )
+	{
+		void *data = wl_array_add( &triples, size );
+		memcpy( data, wlserver.focusable_windows.data(), size );
+	}
+	gamescope_windows_send_focusable( resource, &triples );
+	wl_array_release( &triples );
+}
+
+void wlserver_send_focusable_windows( const std::vector<uint32_t> &triples )
+{
+	wlserver_lock();
+	if ( triples != wlserver.focusable_windows )
+	{
+		wlserver.focusable_windows = triples;
+		for ( wl_resource *resource : wlserver.gamescope_windows )
+			gamescope_windows_send_focusable_to( resource );
+	}
+	wlserver_unlock();
+}
+
+void wlserver_send_focused_window( uint32_t window )
+{
+	wlserver_lock();
+	if ( window != wlserver.focused_window )
+	{
+		wlserver.focused_window = window;
+		for ( wl_resource *resource : wlserver.gamescope_windows )
+			gamescope_windows_send_focused( resource, window );
+	}
+	wlserver_unlock();
+}
+
+static void gamescope_windows_handle_destroy( struct wl_client *client, struct wl_resource *resource )
+{
+	wl_resource_destroy( resource );
+}
+
+static const struct gamescope_windows_interface gamescope_windows_impl = {
+	.destroy = gamescope_windows_handle_destroy,
+};
+
+static void gamescope_windows_bind( struct wl_client *client, void *data, uint32_t version, uint32_t id )
+{
+	struct wl_resource *resource = wl_resource_create( client, &gamescope_windows_interface, version, id );
+	wl_resource_set_implementation( resource, &gamescope_windows_impl, NULL,
+	[](struct wl_resource *resource)
+	{
+		std::erase( wlserver.gamescope_windows, resource );
+	});
+	gamescope_windows_send_focusable_to( resource );
+	gamescope_windows_send_focused( resource, wlserver.focused_window );
+	wlserver.gamescope_windows.push_back( resource );
+}
+
+static void create_gamescope_windows( void )
+{
+	wl_global_create( wlserver.display, &gamescope_windows_interface, gamescope_windows_interface.version, NULL, gamescope_windows_bind );
+}
+
+////////////////////////
 // gamescope_private
 ////////////////////////
 
@@ -2326,6 +2396,7 @@ bool wlserver_init( void ) {
 #endif
 
 	create_gamescope_control();
+	create_gamescope_windows();
 
 	create_gamescope_private();
 
