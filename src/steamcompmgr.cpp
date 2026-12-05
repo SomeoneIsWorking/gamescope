@@ -2516,6 +2516,9 @@ void MouseCursor::updateCursorFeedback( bool bForce )
 	if ( m_dirty && !bForce )
 		return;
 
+	if ( m_ctx->xwayland_server == wlserver_get_xwayland_server( 0 ) )
+		wlserver_send_cursor_empty( m_imageEmpty );
+
 	bool bVisible = !isHidden();
 
 	if ( m_bCursorVisibleFeedback == bVisible && !bForce )
@@ -11129,6 +11132,19 @@ steamcompmgr_main(int argc, char **argv)
 			else
 			{
 				bShouldPaint = false;
+			}
+
+			{
+				// Told to gamescope_windows clients only when it changes, so the lock is taken rarely.
+				static Rect s_lastFocusedSize = {};
+				global_focus_t *pSizeFocus = GetCurrentFocus();
+				steamcompmgr_win_t *pSizeWindow = pSizeFocus ? pSizeFocus->focusWindow : nullptr;
+				const Rect focusedSize = pSizeWindow ? pSizeWindow->GetGeometry() : Rect{};
+				if ( focusedSize.nWidth != s_lastFocusedSize.nWidth || focusedSize.nHeight != s_lastFocusedSize.nHeight )
+				{
+					s_lastFocusedSize = focusedSize;
+					wlserver_send_focused_size( std::max( focusedSize.nWidth, 0 ), std::max( focusedSize.nHeight, 0 ) );
+				}
 			}
 
 			if ( bShouldPaint )

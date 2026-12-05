@@ -1589,6 +1589,37 @@ void wlserver_send_focused_window( uint32_t window )
 	wlserver_unlock();
 }
 
+void wlserver_send_focused_size( uint32_t width, uint32_t height )
+{
+	wlserver_lock();
+	if ( width != wlserver.focused_width || height != wlserver.focused_height )
+	{
+		wlserver.focused_width = width;
+		wlserver.focused_height = height;
+		for ( wl_resource *resource : wlserver.gamescope_windows )
+		{
+			if ( wl_resource_get_version( resource ) >= GAMESCOPE_WINDOWS_FOCUSED_SIZE_SINCE_VERSION )
+				gamescope_windows_send_focused_size( resource, width, height );
+		}
+	}
+	wlserver_unlock();
+}
+
+void wlserver_send_cursor_empty( bool empty )
+{
+	wlserver_lock();
+	if ( empty != wlserver.cursor_empty )
+	{
+		wlserver.cursor_empty = empty;
+		for ( wl_resource *resource : wlserver.gamescope_windows )
+		{
+			if ( wl_resource_get_version( resource ) >= GAMESCOPE_WINDOWS_CURSOR_EMPTY_SINCE_VERSION )
+				gamescope_windows_send_cursor_empty( resource, empty ? 1 : 0 );
+		}
+	}
+	wlserver_unlock();
+}
+
 static void gamescope_windows_handle_destroy( struct wl_client *client, struct wl_resource *resource )
 {
 	wl_resource_destroy( resource );
@@ -1608,6 +1639,11 @@ static void gamescope_windows_bind( struct wl_client *client, void *data, uint32
 	});
 	gamescope_windows_send_focusable_to( resource );
 	gamescope_windows_send_focused( resource, wlserver.focused_window );
+	if ( version >= GAMESCOPE_WINDOWS_FOCUSED_SIZE_SINCE_VERSION )
+	{
+		gamescope_windows_send_focused_size( resource, wlserver.focused_width, wlserver.focused_height );
+		gamescope_windows_send_cursor_empty( resource, wlserver.cursor_empty ? 1 : 0 );
+	}
 	wlserver.gamescope_windows.push_back( resource );
 }
 

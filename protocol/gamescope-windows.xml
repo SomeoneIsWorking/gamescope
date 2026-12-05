@@ -29,7 +29,7 @@
     connection to follow them.
   </description>
 
-  <interface name="gamescope_windows" version="1">
+  <interface name="gamescope_windows" version="2">
     <request name="destroy" type="destructor"></request>
 
     <event name="focusable">
@@ -46,6 +46,24 @@
         Sent on bind and whenever it changes; 0 when none is focused.
       </description>
       <arg name="window" type="uint"/>
+    </event>
+
+    <event name="focused_size" since="2">
+      <description summary="the size of the window gamescope focuses">
+        Sent on bind and whenever it changes, as the window resizes or focus
+        moves; 0 by 0 when none is focused.
+      </description>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+
+    <event name="cursor_empty" since="2">
+      <description summary="whether the cursor shown has no visible pixel">
+        Sent on bind and whenever it changes: 1 when the cursor image of
+        gamescope's first Xwayland has no visible pixel, as when a game hides
+        it to lock the mouse.
+      </description>
+      <arg name="empty" type="uint"/>
     </event>
   </interface>
 
