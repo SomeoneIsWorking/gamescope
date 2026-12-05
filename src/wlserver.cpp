@@ -14,6 +14,7 @@
 
 #include <linux/input-event-codes.h>
 
+#include <X11/Xatom.h>
 #include <X11/extensions/XTest.h>
 #include <xkbcommon/xkbcommon.h>
 
@@ -1616,6 +1617,61 @@ static void create_gamescope_windows( void )
 }
 
 ////////////////////////
+// gamescope_root_properties
+////////////////////////
+
+static xwayland_ctx_t *gamescope_root_properties_ctx()
+{
+	gamescope_xwayland_server_t *server = wlserver_get_xwayland_server( 0 );
+	return server ? server->ctx.get() : nullptr;
+}
+
+static void gamescope_root_properties_set_cardinals( struct wl_client *client, struct wl_resource *resource, const char *name, struct wl_array *values )
+{
+	xwayland_ctx_t *ctx = gamescope_root_properties_ctx();
+	if ( !ctx )
+		return;
+	// Format-32 data is an array of long, whatever its width.
+	const uint32_t *data = static_cast<const uint32_t *>( values->data );
+	std::vector<long> longs( data, data + values->size / sizeof( uint32_t ) );
+	XChangeProperty( ctx->dpy, ctx->root, XInternAtom( ctx->dpy, name, False ), XA_CARDINAL, 32, PropModeReplace,
+		reinterpret_cast<const unsigned char *>( longs.data() ), static_cast<int>( longs.size() ) );
+	XFlush( ctx->dpy );
+}
+
+static void gamescope_root_properties_set_text( struct wl_client *client, struct wl_resource *resource, const char *name, const char *value )
+{
+	xwayland_ctx_t *ctx = gamescope_root_properties_ctx();
+	if ( !ctx )
+		return;
+	XChangeProperty( ctx->dpy, ctx->root, XInternAtom( ctx->dpy, name, False ), XInternAtom( ctx->dpy, "UTF8_STRING", False ), 8,
+		PropModeReplace, reinterpret_cast<const unsigned char *>( value ), static_cast<int>( strlen( value ) ) );
+	XFlush( ctx->dpy );
+}
+
+static void gamescope_root_properties_handle_destroy( struct wl_client *client, struct wl_resource *resource )
+{
+	wl_resource_destroy( resource );
+}
+
+static const struct gamescope_root_properties_interface gamescope_root_properties_impl = {
+	.destroy = gamescope_root_properties_handle_destroy,
+	.set_cardinals = gamescope_root_properties_set_cardinals,
+	.set_text = gamescope_root_properties_set_text,
+};
+
+static void gamescope_root_properties_bind( struct wl_client *client, void *data, uint32_t version, uint32_t id )
+{
+	struct wl_resource *resource = wl_resource_create( client, &gamescope_root_properties_interface, version, id );
+	wl_resource_set_implementation( resource, &gamescope_root_properties_impl, NULL, NULL );
+}
+
+static void create_gamescope_root_properties( void )
+{
+	wl_global_create( wlserver.display, &gamescope_root_properties_interface, gamescope_root_properties_interface.version, NULL, gamescope_root_properties_bind );
+}
+
+////////////////////////
 // gamescope_private
 ////////////////////////
 
@@ -2397,6 +2453,7 @@ bool wlserver_init( void ) {
 
 	create_gamescope_control();
 	create_gamescope_windows();
+	create_gamescope_root_properties();
 
 	create_gamescope_private();
 

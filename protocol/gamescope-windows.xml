@@ -48,4 +48,29 @@
       <arg name="window" type="uint"/>
     </event>
   </interface>
+
+  <interface name="gamescope_root_properties" version="1">
+    <description summary="set properties on the X root, over Wayland">
+      Each request sets a property on the root window of gamescope's first
+      Xwayland, exactly as an X client's XChangeProperty would, so gamescope
+      takes it as it takes one set over X (GAMESCOPE_COLOR_NIGHT_MODE,
+      GAMESCOPE_FRAMEGEN_*, GAMESCOPE_HIDE_STEAM_CLIENT and the rest).
+    </description>
+
+    <request name="destroy" type="destructor"></request>
+
+    <request name="set_cardinals">
+      <description summary="set a CARDINAL property">
+        Replaces the property with these uint32 values as a format-32 CARDINAL.
+      </description>
+      <arg name="name" type="string"/>
+      <arg name="values" type="array"/>
+    </request>
+
+    <request name="set_text">
+      <description summary="set a UTF8_STRING property"/>
+      <arg name="name" type="string"/>
+      <arg name="value" type="string"/>
+    </request>
+  </interface>
 </protocol>
