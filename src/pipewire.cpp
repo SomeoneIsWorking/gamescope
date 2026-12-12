@@ -529,7 +529,11 @@ static void stream_handle_add_buffer(void *user_data, struct pw_buffer *pw_buffe
 
 	buffer->texture = new CVulkanTexture();
 	CVulkanTexture::createFlags screenshotImageFlags;
-	screenshotImageFlags.bMappable = true;
+	// A DMA-BUF consumer takes the buffer on its GPU (openSU's stage: its shell's picture and
+	// remote play's encoder), so it stays in graphics memory. Mappable memory would put every
+	// captured frame in system RAM, written and read again across PCIe. Only the shared-memory
+	// path copies out of a CPU mapping.
+	screenshotImageFlags.bMappable = !is_dmabuf;
 	screenshotImageFlags.bTransferDst = true;
 	screenshotImageFlags.bStorage = true;
 	if (is_dmabuf || drmFormat == DRM_FORMAT_NV12)
