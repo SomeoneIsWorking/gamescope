@@ -6007,12 +6007,6 @@ get_net_wm_state(xwayland_ctx_t *ctx, steamcompmgr_win_t *w)
 		return;
 	}
 
-	// A window mapped again starts from the state it is mapped with: Wine maps a window with
-	// skip-taskbar and skip-pager, unmaps it, drops them and maps it again as the game's own.
-	w->isFullscreen = false;
-	w->skipTaskbar = false;
-	w->skipPager = false;
-
 	Atom *props = (Atom *)data;
 	for (size_t i = 0; i < nitems; i++) {
 		if (props[i] == ctx->atoms.netWMStateFullscreenAtom) {
