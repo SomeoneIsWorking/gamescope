@@ -504,10 +504,33 @@ namespace gamescope::Process
         }
     }
 
+    // The reaper installed beside this binary, as a bundled Gamescope ships it, else the one on PATH.
+    static const std::string &ReaperPath()
+    {
+        static const std::string s_sReaper = []() -> std::string
+        {
+            std::array<char, 4096> szExe{};
+            const ssize_t nLength = readlink( "/proc/self/exe", szExe.data(), szExe.size() - 1 );
+            if ( nLength > 0 )
+            {
+                std::string sBeside{ szExe.data(), static_cast<size_t>( nLength ) };
+                const size_t nSlash = sBeside.rfind( '/' );
+                if ( nSlash != std::string::npos )
+                {
+                    sBeside = sBeside.substr( 0, nSlash + 1 ) + "gamescopereaper";
+                    if ( access( sBeside.c_str(), X_OK ) == 0 )
+                        return sBeside;
+                }
+            }
+            return "gamescopereaper";
+        }();
+        return s_sReaper;
+    }
+
     pid_t SpawnProcessInWatchdog( char **argv, bool bRespawn, std::function<void()> fnPreambleInChild )
     {
         std::vector<char *> args;
-        args.push_back( (char *)"gamescopereaper" );
+        args.push_back( const_cast<char *>( ReaperPath().c_str() ) );
         if ( bRespawn )
             args.push_back( (char *)"--respawn" );
         args.push_back( (char *)"--" );
