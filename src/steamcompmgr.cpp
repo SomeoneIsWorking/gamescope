@@ -3077,6 +3077,20 @@ paint_override_underlays( global_focus_t *pFocus, steamcompmgr_win_t *scaleW, st
 		paint_window( pFocus, pFocus->overrideUnderlayWindows[i], scaleW, frameInfo, cursor, PaintWindowFlag::NoFilter, 1.0f, pFocus->overrideWindow );
 }
 
+// Layer 0 gets the wanted upscaler's passes only when it is shown larger than its texture.
+static void choose_layer0_upscaler( FrameInfo_t *frameInfo )
+{
+	if ( frameInfo->layers.count() == 0 )
+		return;
+
+	const FrameInfo_t::Layer_t &layer = frameInfo->layers.get( 0 );
+	const bool needsScaling = layer.scale.x < 0.999f && layer.scale.y < 0.999f;
+	const GamescopeUpscaleFilter eLayer0Filter = ResolveUpscaleFilter( frameInfo->eUpscaleFilter, layer.colorspace, layer.isYcbcr() );
+	frameInfo->useFSRLayer0 = eLayer0Filter == GamescopeUpscaleFilter::FSR && needsScaling;
+	frameInfo->useNISLayer0 = eLayer0Filter == GamescopeUpscaleFilter::NIS && needsScaling;
+	frameInfo->useSGSRLayer0 = eLayer0Filter == GamescopeUpscaleFilter::SGSR && needsScaling;
+}
+
 #if HAVE_PIPEWIRE
 static void pick_decoration_windows( focus_t *pFocus );
 static void carry_override_underlay( focus_t *pFocus, steamcompmgr_win_t *pPreviousOverride, const std::vector<steamcompmgr_win_t*> &vecPreviousUnderlays );
@@ -3233,6 +3247,7 @@ static void paint_pipewire()
 	frameInfo.nReservedLayers = nReservedLayers;
 
 	paint_window( pFocus, pFocus->focusWindow, pFocus->focusWindow, &frameInfo, nullptr, 0, 1.0f, fit );
+	choose_layer0_upscaler( &frameInfo );
 	{
 		std::scoped_lock lock( s_PipewirePointerMutex );
 		s_oPipewirePointer = PipewirePointerTransform{
@@ -3272,9 +3287,11 @@ static void paint_pipewire()
 	gamescope::Rc<CVulkanTexture> pYUVTexture = s_pPipewireBuffer->texture->isYcbcr() ? s_pPipewireBuffer->texture : nullptr;
 
 
-	std::optional<uint64_t> oPipewireSequence = vulkan_screenshot( &frameInfo, pRGBTexture, pYUVTexture );
-	// If we ever want the fat compositing path, use this.
-	//std::optional<uint64_t> oPipewireSequence = vulkan_composite( &frameInfo, s_pPipewireBuffer->texture, false, pRGBTexture, false );
+	// Only the composite runs the upscaler's passes; the blit is the cheaper path for anything else.
+	const bool bUpscaled = frameInfo.useFSRLayer0 || frameInfo.useNISLayer0 || frameInfo.useSGSRLayer0;
+	std::optional<uint64_t> oPipewireSequence = bUpscaled
+		? vulkan_composite( &frameInfo, pYUVTexture, false, pRGBTexture, false )
+		: vulkan_screenshot( &frameInfo, pRGBTexture, pYUVTexture );
 
 	g_uCompositeDebug = uCompositeDebugBackup;
 
@@ -3496,11 +3513,7 @@ paint_all( global_focus_t *pFocus, bool async )
 					// Just draw focused window as normal, be it Steam or the game
 					paint_window(pFocus, w, w, &frameInfo, pFocus->cursor, PaintWindowFlag::BasePlane | PaintWindowFlag::DrawBorders, 1.0f, fit);
 
-					bool needsScaling = frameInfo.layers.get( 0 ).scale.x < 0.999f && frameInfo.layers.get( 0 ).scale.y < 0.999f;
-					GamescopeUpscaleFilter eLayer0Filter = ResolveUpscaleFilter( frameInfo.eUpscaleFilter, frameInfo.layers.get( 0 ).colorspace, frameInfo.layers.get( 0 ).isYcbcr() );
-					frameInfo.useFSRLayer0 = eLayer0Filter == GamescopeUpscaleFilter::FSR && needsScaling;
-					frameInfo.useNISLayer0 = eLayer0Filter == GamescopeUpscaleFilter::NIS && needsScaling;
-					frameInfo.useSGSRLayer0 = eLayer0Filter == GamescopeUpscaleFilter::SGSR && needsScaling;
+					choose_layer0_upscaler( &frameInfo );
 				}
 				if ( pFocus == GetCurrentMouseFocus() )
 					update_touch_scaling( &frameInfo );
