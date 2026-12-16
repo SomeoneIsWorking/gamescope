@@ -4592,21 +4592,23 @@ pick_primary_focus_and_override(
 	bool controlledFocus = eStrategy != gamescope::VirtualConnectorStrategies::SingleApplication || focusControlWindow != None || !ctxFocusControlAppIDs.empty();
 	if ( controlledFocus )
 	{
-		if ( eStrategy == gamescope::VirtualConnectorStrategies::SteamControlled )
+		// A window named in front is honoured whatever the strategy, so a host without Steam's
+		// mode can pick among several games.
+		if ( focusControlWindow != None )
 		{
-			if ( focusControlWindow != None )
+			for ( steamcompmgr_win_t *focusable_window : vecPossibleFocusWindows )
 			{
-				for ( steamcompmgr_win_t *focusable_window : vecPossibleFocusWindows )
+				if ( focusable_window->id() == focusControlWindow )
 				{
-					if ( focusable_window->id() == focusControlWindow )
-					{
-						focus = focusable_window;
-						localGameFocused = true;
-						goto found;
-					}
+					focus = focusable_window;
+					localGameFocused = true;
+					goto found;
 				}
 			}
+		}
 
+		if ( eStrategy == gamescope::VirtualConnectorStrategies::SteamControlled )
+		{
 			for ( auto focusable_appid : ctxFocusControlAppIDs )
 			{
 				for ( steamcompmgr_win_t *focusable_window : vecPossibleFocusWindows )
