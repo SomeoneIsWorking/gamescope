@@ -3115,6 +3115,9 @@ static void paint_pipewire()
 {
 	static struct pipewire_buffer *s_pPipewireBuffer = nullptr;
 
+	// Read before the buffer is looked at, so buffers replaced from here on ask for another frame.
+	const uint64_t ulPictureSerial = pipewire_picture_serial();
+
 	// If the stream stopped/changed, and the underlying pw_buffer was thus
 	// destroyed, then destroy this buffer and grab a new one.
 	if ( s_pPipewireBuffer && s_pPipewireBuffer->IsStale() )
@@ -3199,6 +3202,7 @@ static void paint_pipewire()
 	static uint64_t s_ulLastDecorationCommitId = 0;
 	static uint64_t s_ulLastFrameGenSerial = 0;
 	static uint64_t s_ulLastNonToplevelSerial = 0;
+	static uint64_t s_ulLastPictureSerial = 0;
 
 	uint64_t ulFocusCommitId = window_last_done_commit_id( pFocus->focusWindow );
 	uint64_t ulFrameGenSerial = gamescope::FrameGen::CFrameGenerator::Get().GetDisplaySerial();
@@ -3218,7 +3222,8 @@ static void paint_pipewire()
 	     ulUnderlayCommitId == s_ulLastUnderlayCommitId &&
 	     ulDecorationCommitId == s_ulLastDecorationCommitId &&
 	     ulFrameGenSerial == s_ulLastFrameGenSerial &&
-	     s_ulNonToplevelSerial == s_ulLastNonToplevelSerial )
+	     s_ulNonToplevelSerial == s_ulLastNonToplevelSerial &&
+	     ulPictureSerial == s_ulLastPictureSerial )
 		return;
 
 	s_ulLastFocusCommitId = ulFocusCommitId;
@@ -3227,6 +3232,7 @@ static void paint_pipewire()
 	s_ulLastDecorationCommitId = ulDecorationCommitId;
 	s_ulLastFrameGenSerial = ulFrameGenSerial;
 	s_ulLastNonToplevelSerial = s_ulNonToplevelSerial;
+	s_ulLastPictureSerial = ulPictureSerial;
 
 	uint32_t uWidth = s_pPipewireBuffer->texture->width();
 	uint32_t uHeight = s_pPipewireBuffer->texture->height();

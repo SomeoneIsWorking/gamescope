@@ -491,6 +491,7 @@ static void stream_handle_add_buffer(void *user_data, struct pw_buffer *pw_buffe
 	buffer->buffer = pw_buffer;
 	buffer->video_info = state->video_info;
 	buffer->gamescope_info = state->gamescope_info;
+	state->picture_serial++;
 
 	bool is_dmabuf = (spa_data->type & (1 << SPA_DATA_DmaBuf)) != 0;
 	bool is_memfd = (spa_data->type & (1 << SPA_DATA_MemFd)) != 0;
@@ -633,6 +634,16 @@ static void stream_handle_remove_buffer(void *data, struct pw_buffer *pw_buffer)
 	}
 }
 
+// A consumer that starts after the driver misses the frame sent before it could take one, and a
+// still window sends no other. It asks once it is streaming.
+static void stream_handle_command(void *data, const struct spa_command *command)
+{
+	struct pipewire_state *state = (struct pipewire_state *) data;
+
+	if (SPA_NODE_COMMAND_ID(command) == SPA_NODE_COMMAND_RequestProcess)
+		state->picture_serial++;
+}
+
 static const struct pw_stream_events stream_events = {
 	.version = PW_VERSION_STREAM_EVENTS,
 	.state_changed = stream_handle_state_changed,
@@ -640,6 +651,7 @@ static const struct pw_stream_events stream_events = {
 	.add_buffer = stream_handle_add_buffer,
 	.remove_buffer = stream_handle_remove_buffer,
 	.process = nullptr,
+	.command = stream_handle_command,
 };
 
 enum pipewire_event_type {
@@ -791,6 +803,11 @@ bool pipewire_is_streaming()
 {
 	struct pipewire_state *state = &pipewire_state;
 	return state->streaming;
+}
+
+uint64_t pipewire_picture_serial()
+{
+	return pipewire_state.picture_serial;
 }
 
 struct pipewire_buffer *dequeue_pipewire_buffer(void)
