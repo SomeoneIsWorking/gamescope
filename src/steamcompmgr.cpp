@@ -3108,6 +3108,9 @@ std::optional<PipewirePointerTransform> pipewire_pointer_transform()
 	return s_oPipewirePointer;
 }
 
+// Counts the subsurface and popup commits ready to paint: none of them changes its window's own commit.
+static uint64_t s_ulNonToplevelSerial = 0;
+
 static void paint_pipewire()
 {
 	static struct pipewire_buffer *s_pPipewireBuffer = nullptr;
@@ -3195,6 +3198,7 @@ static void paint_pipewire()
 	static uint64_t s_ulLastUnderlayCommitId = 0;
 	static uint64_t s_ulLastDecorationCommitId = 0;
 	static uint64_t s_ulLastFrameGenSerial = 0;
+	static uint64_t s_ulLastNonToplevelSerial = 0;
 
 	uint64_t ulFocusCommitId = window_last_done_commit_id( pFocus->focusWindow );
 	uint64_t ulFrameGenSerial = gamescope::FrameGen::CFrameGenerator::Get().GetDisplaySerial();
@@ -3213,7 +3217,8 @@ static void paint_pipewire()
 	     ulOverrideCommitId == s_ulLastOverrideCommitId &&
 	     ulUnderlayCommitId == s_ulLastUnderlayCommitId &&
 	     ulDecorationCommitId == s_ulLastDecorationCommitId &&
-	     ulFrameGenSerial == s_ulLastFrameGenSerial )
+	     ulFrameGenSerial == s_ulLastFrameGenSerial &&
+	     s_ulNonToplevelSerial == s_ulLastNonToplevelSerial )
 		return;
 
 	s_ulLastFocusCommitId = ulFocusCommitId;
@@ -3221,6 +3226,7 @@ static void paint_pipewire()
 	s_ulLastUnderlayCommitId = ulUnderlayCommitId;
 	s_ulLastDecorationCommitId = ulDecorationCommitId;
 	s_ulLastFrameGenSerial = ulFrameGenSerial;
+	s_ulLastNonToplevelSerial = s_ulNonToplevelSerial;
 
 	uint32_t uWidth = s_pPipewireBuffer->texture->width();
 	uint32_t uHeight = s_pPipewireBuffer->texture->height();
@@ -9006,6 +9012,8 @@ static void check_new_non_toplevel_res()
 				pBackendFb->SetReleasePoint( import.pReleasePoint );
 		}
 	}
+
+	s_ulNonToplevelSerial++;
 }
 
 static void check_new_xdg_res( std::vector<ResListEntry_t> &queue )
