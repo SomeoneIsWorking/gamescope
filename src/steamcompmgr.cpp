@@ -3130,7 +3130,8 @@ static void paint_pipewire()
 	if ( !s_pPipewireBuffer )
 		s_pPipewireBuffer = dequeue_pipewire_buffer();
 
-	if ( !s_pPipewireBuffer || !s_pPipewireBuffer->texture )
+	// A buffer removed while it waited to be dequeued is destroyed by the next frame's check above.
+	if ( !s_pPipewireBuffer || s_pPipewireBuffer->IsStale() || !s_pPipewireBuffer->texture )
 		return;
 
 	struct FrameInfo_t frameInfo = {};

@@ -61,7 +61,7 @@ uint32_t get_pipewire_stream_node_id(void);
 struct pipewire_buffer *dequeue_pipewire_buffer(void);
 bool pipewire_is_streaming();
 // Moves whenever the stream has to be sent the current picture even though no window changed: its
-// buffers are new and hold nothing, or its consumer asked (RequestProcess).
+// buffers are new and hold nothing, or the last picture was dropped with its buffer.
 uint64_t pipewire_picture_serial();
 void pipewire_destroy_buffer(struct pipewire_buffer *buffer);
 void push_pipewire_buffer(struct pipewire_buffer *buffer);

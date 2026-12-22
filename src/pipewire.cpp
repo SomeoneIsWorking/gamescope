@@ -332,6 +332,8 @@ static void dispatch_nudge(struct pipewire_state *state, int fd)
 				pwr_log.errorf("pw_stream_queue_buffer failed");
 			}
 		} else {
+			// Renegotiation removed the buffer while it was painted, so its picture was never sent.
+			state->picture_serial++;
 			destroy_buffer(buffer);
 		}
 	}
@@ -634,16 +636,6 @@ static void stream_handle_remove_buffer(void *data, struct pw_buffer *pw_buffer)
 	}
 }
 
-// A consumer that starts after the driver misses the frame sent before it could take one, and a
-// still window sends no other. It asks once it is streaming.
-static void stream_handle_command(void *data, const struct spa_command *command)
-{
-	struct pipewire_state *state = (struct pipewire_state *) data;
-
-	if (SPA_NODE_COMMAND_ID(command) == SPA_NODE_COMMAND_RequestProcess)
-		state->picture_serial++;
-}
-
 static const struct pw_stream_events stream_events = {
 	.version = PW_VERSION_STREAM_EVENTS,
 	.state_changed = stream_handle_state_changed,
@@ -651,7 +643,6 @@ static const struct pw_stream_events stream_events = {
 	.add_buffer = stream_handle_add_buffer,
 	.remove_buffer = stream_handle_remove_buffer,
 	.process = nullptr,
-	.command = stream_handle_command,
 };
 
 enum pipewire_event_type {
