@@ -182,6 +182,8 @@ struct wlserver_t {
 	bool bCursorHasImage = true;
 	
 	bool button_held[ WLSERVER_BUTTON_COUNT ];
+	// The finger holding the button above; the others only move the pointer.
+	int click_touch_id = -1;
 	std::set <uint32_t> touch_down_ids;
 
 	// The window given the touches that start within edge_touch_width of its left edge.

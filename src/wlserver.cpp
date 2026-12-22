@@ -3634,6 +3634,31 @@ void wlserver_touchmotion( double x, double y, int touch_id, uint32_t time, bool
 	bump_input_counter();
 }
 
+// Lets go of the button a touch pressed. The seat counts presses, so each gets one release.
+static void wlserver_release_touch_click( uint32_t time )
+{
+	bool bReleasedAny = false;
+	for ( int i = 0; i < WLSERVER_BUTTON_COUNT; i++ )
+	{
+		if ( !wlserver.button_held[ i ] )
+			continue;
+
+		uint32_t button = TouchClickModeToLinuxButton( (gamescope::TouchClickMode) i );
+		if ( button != 0 )
+		{
+			wlr_seat_pointer_notify_button( wlserver.wlr.seat, time, button, WL_POINTER_BUTTON_STATE_RELEASED );
+			bReleasedAny = true;
+		}
+
+		wlserver.button_held[ i ] = false;
+	}
+
+	if ( bReleasedAny )
+		wlr_seat_pointer_notify_frame( wlserver.wlr.seat );
+
+	wlserver.click_touch_id = -1;
+}
+
 void wlserver_touchdown( double x, double y, int touch_id, uint32_t time, gamescope::IBackendConnector* connector )
 {
 	assert( wlserver_is_lock_held() );
@@ -3679,6 +3704,9 @@ void wlserver_touchdown( double x, double y, int touch_id, uint32_t time, gamesc
 		{
 			g_bPendingTouchMovement = true;
 
+			// A finger down before the last one is up clicks anew where it lands.
+			wlserver_release_touch_click( time );
+
 			if ( eMode != gamescope::TouchClickModes::Trackpad )
 			{
 				wlserver_mousewarp( tx, ty, time, false );
@@ -3692,6 +3720,7 @@ void wlserver_touchdown( double x, double y, int touch_id, uint32_t time, gamesc
 				wlr_seat_pointer_notify_frame( wlserver.wlr.seat );
 
 				wlserver.button_held[ eMode ] = true;
+				wlserver.click_touch_id = touch_id;
 			}
 		}
 	}
@@ -3703,28 +3732,9 @@ void wlserver_touchup( int touch_id, uint32_t time )
 {
 	assert( wlserver_is_lock_held() );
 
-	// Release whatever the touch pressed even if its surface is gone, or the seat keeps the button down.
-	bool bReleasedAny = false;
-	for ( int i = 0; i < WLSERVER_BUTTON_COUNT; i++ )
-	{
-		if ( wlserver.button_held[ i ] == true )
-		{
-			uint32_t button = TouchClickModeToLinuxButton( (gamescope::TouchClickMode) i );
-
-			if ( button != 0 )
-			{
-				wlr_seat_pointer_notify_button( wlserver.wlr.seat, time, button, WL_POINTER_BUTTON_STATE_RELEASED );
-				bReleasedAny = true;
-			}
-
-			wlserver.button_held[ i ] = false;
-		}
-	}
-
-	if ( bReleasedAny == true )
-	{
-		wlr_seat_pointer_notify_frame( wlserver.wlr.seat );
-	}
+	// Even if its surface is gone, or the seat keeps the button down.
+	if ( touch_id == wlserver.click_touch_id )
+		wlserver_release_touch_click( time );
 
 	if ( wlserver.touch_down_ids.count( touch_id ) > 0 )
 	{
