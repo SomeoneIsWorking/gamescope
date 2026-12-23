@@ -159,7 +159,7 @@ struct steamcompmgr_win_t {
 	bool skipTaskbar = false; 
 	bool skipPager = false;
 	unsigned int requestedWidth = 0;
-	// The screen size an XDG toplevel was last asked to fill.
+	// The screen size a resizable window was last asked to fill.
 	int filledWidth = 0;
 	int filledHeight = 0;
 	unsigned int requestedHeight = 0;

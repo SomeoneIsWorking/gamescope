@@ -4604,6 +4604,8 @@ static bool win_treat_as_per_window( steamcompmgr_win_t *w, gamescope::VirtualCo
 
 static void
 handle_desktop_window(steamcompmgr_win_t *w);
+static void
+fill_x11_window( xwayland_ctx_t *ctx, steamcompmgr_win_t *w );
 
 static bool
 pick_primary_focus_and_override(
@@ -5234,6 +5236,7 @@ void xwayland_ctx_t::DetermineAndApplyFocus( const std::vector< steamcompmgr_win
 			{
 				XResizeWindow(ctx->dpy, ctx->focus.focusWindow->xwayland().id, ctx->focus.focusWindow->requestedWidth, ctx->focus.focusWindow->requestedHeight);
 			}
+			fill_x11_window( ctx, ctx->focus.focusWindow );
 		}
 	}
 	else
@@ -6078,6 +6081,41 @@ get_win_icon(xwayland_ctx_t* ctx, steamcompmgr_win_t* w)
 {
 	w->icon = std::make_shared<std::vector<uint32_t>>();
 	get_prop(ctx, w->xwayland().id, ctx->atoms.netWMIcon, *w->icon.get());
+}
+
+// Resizes a resizable X11 game window to its screen, once per screen size: a window that picks its
+// own size again keeps it. Without Steam's app ids every window counts as a game's, so
+// handle_desktop_window never does.
+static void
+fill_x11_window( xwayland_ctx_t *ctx, steamcompmgr_win_t *w )
+{
+	if ( !w || w->type != steamcompmgr_win_type_t::XWAYLAND || g_bKeepWindowSizes || w->sizeHintsSpecified ||
+	     w->is_dialog || w->xwayland().transientFor != None || w->xwayland().a.override_redirect ||
+	     win_maybe_a_dropdown( w ) || win_is_useless( w ) || window_is_steam( w ) ||
+	     ( w->filledWidth == ctx->root_width && w->filledHeight == ctx->root_height ) )
+		return;
+
+	w->filledWidth = ctx->root_width;
+	w->filledHeight = ctx->root_height;
+
+	int nWidth = ctx->root_width;
+	int nHeight = ctx->root_height;
+	XSizeHints hints;
+	long hintsSpecified = 0;
+	if ( XGetWMNormalHints( ctx->dpy, w->xwayland().id, &hints, &hintsSpecified ) && ( hintsSpecified & PMaxSize ) )
+	{
+		if ( hints.max_width > 0 )
+			nWidth = std::min( nWidth, hints.max_width );
+		if ( hints.max_height > 0 )
+			nHeight = std::min( nHeight, hints.max_height );
+	}
+
+	const auto geometry = w->GetGeometry();
+	if ( geometry.nWidth >= nWidth && geometry.nHeight >= nHeight )
+		return;
+
+	xwm_log.infof( "filling the screen with an X11 window: %dx%d -> %dx%d", geometry.nWidth, geometry.nHeight, nWidth, nHeight );
+	XMoveResizeWindow( ctx->dpy, w->xwayland().id, 0, 0, nWidth, nHeight );
 }
 
 static void
