@@ -1,0 +1,4 @@
+[wrap-git]
+url = https://github.com/xkbcommon/libxkbcommon.git
+revision = 7968fccc6a5631a5f045d3fb33064f5e67135e91
+depth = 1

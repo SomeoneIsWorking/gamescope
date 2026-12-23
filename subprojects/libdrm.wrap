@@ -1,0 +1,4 @@
+[wrap-git]
+url = https://gitlab.freedesktop.org/mesa/drm.git
+revision = 92e145ce8f6aa0d22ed52e29e81845008d53c3d3
+depth = 1
