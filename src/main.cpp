@@ -929,21 +929,20 @@ int main(int argc, char **argv)
 		size_t prefix_len = strlen( prefix );
 		for ( ; *s; s++ )
 		{
-			char *envvar = strdup( *s );
-			if ( strncmp( envvar, prefix, prefix_len ) == 0 ) {
-				std::string_view name( strtok( envvar, "=" ) + prefix_len );
-				if ( ! name.empty() )
+			std::string_view envvar( *s );
+			size_t equals = envvar.find( '=' );
+			if ( envvar.starts_with( prefix ) && equals != std::string_view::npos && equals > prefix_len )
+			{
+				std::string_view name = envvar.substr( prefix_len, equals - prefix_len );
+				std::string_view value = envvar.substr( equals + 1 );
+				if ( script.Manager().Gamescope().Convars.Base[name].valid() )
 				{
-					std::string_view value( strtok( nullptr, "=" ) );
-					if ( script.Manager().Gamescope().Convars.Base[name].valid() )
-					{
-						auto override_script = std::format( "gamescope.convars.{}.value = {}", name, value );
-						console_log.infof( "Overriding from environment variable: %s", override_script.c_str() );
-						script->script( override_script );
-					}
+					// Called as typed on the console: the value is text, not Lua. A command, which has no value, is left alone.
+					auto override_script = std::format( "local convar = gamescope.convars.{}; if convar.value ~= nil then convar:call([==[{}]==]) end", name, value );
+					console_log.infof( "Overriding from environment variable: %.*s", (int)envvar.length(), envvar.data() );
+					script->script( override_script );
 				}
 			}
-			free( envvar );
 		}
 	}
 
