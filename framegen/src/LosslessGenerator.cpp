@@ -71,7 +71,7 @@ namespace framegen
                 return nullptr;
             pModules = std::make_shared<const LosslessModules_t>( std::move( *oModules ) );
         }
-        std::optional<LosslessShaderSet_t> oShaders = LoadLosslessShaders( *pModules, settings.eSizeMode, p->m_bFp16, sError );
+        std::optional<LosslessShaderSet_t> oShaders = LoadLosslessShaders( *pModules, settings.eSizeMode, p->m_bFp16, dev.SupportsTranslatedShaders(), sError );
         if ( !oShaders )
             return nullptr;
         p->m_pPipelines = CLosslessPipelines::Create( p->m_pDevice, *oShaders, settings.eSizeMode, p->m_bFp16, sError );

@@ -914,6 +914,7 @@ public:
 	inline bool hasDrmPrimaryDevId() {return m_bHasDrmPrimaryDevId;}
 	inline dev_t primaryDevId() {return m_drmPrimaryDevId;}
 	inline bool supportsFp16() {return m_bSupportsFp16;}
+	inline bool supportsTranslatedShaders() {return m_bSupportsTranslatedShaders;}
 	inline bool supportsStorageImageWriteWithoutFormat() {return m_bSupportsStorageImageWriteWithoutFormat;}
 	inline bool supportsStorageImageExtendedFormats() {return m_bSupportsStorageImageExtendedFormats;}
 	inline std::vector<VkExtensionProperties>& supportedExtensions() {return m_supportedExts;}
@@ -978,6 +979,7 @@ protected:
 	dev_t m_drmPrimaryDevId = 0;
 
 	bool m_bSupportsFp16 = false;
+	bool m_bSupportsTranslatedShaders = false;
 	bool m_bSupportsStorageImageWriteWithoutFormat = false;
 	bool m_bSupportsStorageImageExtendedFormats = false;
 	uint32_t m_uVendorID = 0;

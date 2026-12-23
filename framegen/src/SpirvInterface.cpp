@@ -79,6 +79,8 @@ namespace framegen
         std::unordered_map<uint32_t, Pointer_t> pointers;
         std::unordered_map<uint32_t, Variable_t> variables;
         std::unordered_map<uint32_t, bool> samplers;
+        std::unordered_map<uint32_t, uint32_t> constants;
+        std::optional<std::array<uint32_t, 3>> localSizeIds;
 
         for ( size_t i = k_uHeaderWords; i < words.size(); )
         {
@@ -108,6 +110,13 @@ namespace framegen
                         result.uLocalSize = { Word( 3 ), Word( 4 ), Word( 5 ) };
                         bLocalSize = true;
                     }
+                    break;
+                case spv::OpExecutionModeId:
+                    if ( Word( 2 ) == spv::ExecutionModeLocalSizeId && uWordCount >= 6 )
+                        localSizeIds = { Word( 3 ), Word( 4 ), Word( 5 ) };
+                    break;
+                case spv::OpConstant:
+                    constants[ Word( 2 ) ] = Word( 3 );
                     break;
                 case spv::OpName:
                     names[ Word( 1 ) ] = ReadString( words, i + 2, uEnd );
@@ -143,6 +152,12 @@ namespace framegen
             i = uEnd;
         }
 
+        if ( localSizeIds )
+        {
+            for ( size_t i = 0; i < localSizeIds->size(); i++ )
+                result.uLocalSize[ i ] = constants[ ( *localSizeIds )[ i ] ];
+            bLocalSize = true;
+        }
         if ( uComputeEntryPoints != 1 || !bLocalSize )
         {
             sError = std::format( "{} compute entry points, local size {}", uComputeEntryPoints, bLocalSize ? "set" : "missing" );

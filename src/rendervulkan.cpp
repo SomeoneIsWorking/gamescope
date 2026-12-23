@@ -530,6 +530,7 @@ bool CVulkanDevice::createDevice()
 		vk.GetPhysicalDeviceFeatures2( physDev(), &features2 );
 
 		m_bSupportsFp16 = vulkan12Features.shaderFloat16 && features2.features.shaderInt16;
+		m_bSupportsTranslatedShaders = vulkan12Features.vulkanMemoryModel && vulkan12Features.bufferDeviceAddress;
 		m_bSupportsStorageImageWriteWithoutFormat = features2.features.shaderStorageImageWriteWithoutFormat;
 		m_bSupportsStorageImageExtendedFormats = features2.features.shaderStorageImageExtendedFormats;
 	}
@@ -633,6 +634,7 @@ bool CVulkanDevice::createDevice()
 		.pNext = &maintenance5,
 #endif
 		.dynamicRendering = VK_TRUE,
+		.maintenance4 = m_bSupportsTranslatedShaders,
 	};
 
 	VkPhysicalDevicePresentWaitFeaturesKHR presentWaitFeatures = {
@@ -672,6 +674,8 @@ bool CVulkanDevice::createDevice()
 		.shaderFloat16 = m_bSupportsFp16,
 		.scalarBlockLayout = VK_TRUE,
 		.timelineSemaphore = VK_TRUE,
+		.bufferDeviceAddress = m_bSupportsTranslatedShaders,
+		.vulkanMemoryModel = m_bSupportsTranslatedShaders,
 	};
 
 	VkPhysicalDeviceSamplerYcbcrConversionFeatures ycbcrFeatures = {

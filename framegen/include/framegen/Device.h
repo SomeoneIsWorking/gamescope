@@ -62,6 +62,9 @@ namespace framegen
         bool bFloat16 = false;
         bool bStorageWriteWithoutFormat = false;
         bool bStorageExtendedFormats = false;
+        // Enabled on a Vulkan 1.3 device: vulkanMemoryModel, bufferDeviceAddress and
+        // maintenance4. Direct3D shaders need them.
+        bool bTranslatedShaders = false;
         IQueue *pQueue = nullptr;
         LogSink_t log;
     };
@@ -120,6 +123,7 @@ namespace framegen
         VkPhysicalDevice PhysicalDevice() const { return m_Desc.physicalDevice; }
         IQueue &Queue() const { return *m_Desc.pQueue; }
         bool SupportsFloat16() const { return m_Desc.bFloat16; }
+        bool SupportsTranslatedShaders() const { return m_Desc.bTranslatedShaders && m_Desc.bStorageWriteWithoutFormat; }
         bool SupportsStorageWriteWithoutFormat() const { return m_Desc.bStorageWriteWithoutFormat; }
         bool SupportsStorageExtendedFormats() const { return m_Desc.bStorageExtendedFormats; }
 

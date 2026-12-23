@@ -14,9 +14,22 @@ if(NOT EXISTS "${FRAMEGEN_SPIRV_HEADERS_DIR}/spirv.hpp")
     message(FATAL_ERROR "framegen needs spirv.hpp in FRAMEGEN_SPIRV_HEADERS_DIR (${FRAMEGEN_SPIRV_HEADERS_DIR})")
 endif()
 
+set(FRAMEGEN_DXBC_SPIRV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../subprojects/dxbc-spirv"
+    CACHE PATH "dxbc-spirv's sources, with their SPIR-V headers submodule")
+if(NOT EXISTS "${FRAMEGEN_DXBC_SPIRV_DIR}/submodules/spirv_headers/include")
+    message(FATAL_ERROR "framegen needs dxbc-spirv and its submodule in FRAMEGEN_DXBC_SPIRV_DIR (${FRAMEGEN_DXBC_SPIRV_DIR})")
+endif()
+# dxbc-spirv (MIT) translates the Direct3D shaders of a Lossless.dll without SPIR-V ones.
+file(GLOB dxbc_spirv_sources CONFIGURE_DEPENDS
+    "${FRAMEGEN_DXBC_SPIRV_DIR}/dxbc/*.cpp" "${FRAMEGEN_DXBC_SPIRV_DIR}/ir/*.cpp"
+    "${FRAMEGEN_DXBC_SPIRV_DIR}/ir/passes/*.cpp" "${FRAMEGEN_DXBC_SPIRV_DIR}/spirv/*.cpp"
+    "${FRAMEGEN_DXBC_SPIRV_DIR}/util/*.cpp")
+
 add_library(framegen STATIC
+    ${dxbc_spirv_sources}
     src/ComputeImage.cpp
     src/Device.cpp
+    src/DxbcTranslation.cpp
     src/FramePacer.cpp
     src/LosslessGenerator.cpp
     src/LosslessImages.cpp
@@ -29,7 +42,7 @@ add_library(framegen::framegen ALIAS framegen)
 set_target_properties(framegen PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(framegen
     PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>"
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${FRAMEGEN_SPIRV_HEADERS_DIR}")
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${FRAMEGEN_SPIRV_HEADERS_DIR}" "${FRAMEGEN_DXBC_SPIRV_DIR}")
 target_link_libraries(framegen PUBLIC Vulkan::Headers)
 
 option(FRAMEGEN_BUILD_TESTS "Build framegen's tests" OFF)
@@ -68,6 +81,8 @@ include(GNUInstallDirs)
 install(TARGETS framegen EXPORT framegenTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(DIRECTORY include/framegen DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/framegen)
+install(FILES "${FRAMEGEN_DXBC_SPIRV_DIR}/LICENSE" DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/framegen
+    RENAME LICENSE.dxbc-spirv)
 install(EXPORT framegenTargets NAMESPACE framegen:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/framegen)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/framegenConfig.cmake" [=[
 include(CMakeFindDependencyMacro)

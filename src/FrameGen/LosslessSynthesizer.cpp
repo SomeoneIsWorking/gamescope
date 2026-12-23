@@ -78,6 +78,7 @@ namespace gamescope::FrameGen
             .bFloat16 = g_device.supportsFp16(),
             .bStorageWriteWithoutFormat = g_device.supportsStorageImageWriteWithoutFormat(),
             .bStorageExtendedFormats = g_device.supportsStorageImageExtendedFormats(),
+            .bTranslatedShaders = g_device.supportsTranslatedShaders(),
             .pQueue = p->m_pQueue.get(),
             .log = []( framegen::LogLevel eLevel, const std::string &sLine )
             {

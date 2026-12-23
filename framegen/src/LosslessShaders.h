@@ -79,7 +79,8 @@ namespace framegen
 
     LosslessShaderInterface_t GetLosslessShaderInterface( LosslessShader eShader, LosslessSizeMode eMode, bool bFp16 );
     const char *LosslessShaderName( LosslessShader eShader );
-    // The DLL's resource id of a shader's SPIR-V module.
+    // The DLL's resource id of a shader's Direct3D form, and of its SPIR-V module.
+    uint32_t LosslessDirect3DResourceId( LosslessShader eShader, LosslessSizeMode eMode );
     uint32_t LosslessShaderResourceId( LosslessShader eShader, LosslessSizeMode eMode, bool bFp16 );
 
     struct LosslessShaderSet_t
@@ -89,6 +90,6 @@ namespace framegen
     };
 
     // Every module of one size mode and precision, or nothing with the reason when any module is
-    // missing or differs from the spec.
-    std::optional<LosslessShaderSet_t> LoadLosslessShaders( const LosslessModules_t &modules, LosslessSizeMode eMode, bool bFp16, std::string &sError );
+    // missing or differs from the spec. Direct3D shaders are translated when bTranslate.
+    std::optional<LosslessShaderSet_t> LoadLosslessShaders( const LosslessModules_t &modules, LosslessSizeMode eMode, bool bFp16, bool bTranslate, std::string &sError );
 }

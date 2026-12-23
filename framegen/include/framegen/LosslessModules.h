@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Barış Hamil
 
-// The LSFG 3 SPIR-V modules of a Lossless.dll (RT_RCDATA resources 303 to 400: both size modes, FP16
-// and FP32), read in place from the DLL, or as a host that read them handed them on.
+// The LSFG 3 shaders of a Lossless.dll, read in place from the DLL, or as a host that read them
+// handed them on: its SPIR-V modules (RT_RCDATA resources 303 to 400: both size modes, FP16 and FP32),
+// or, in a DLL without them (3.2.1, 3.3.0), the Direct3D shaders they are compiled from (254 to 302).
 
 #pragma once
 
@@ -14,6 +15,8 @@
 
 namespace framegen
 {
+    inline constexpr uint32_t k_uLosslessFirstDirect3DModule = 254;
+    inline constexpr uint32_t k_uLosslessLastDirect3DModule = 302;
     inline constexpr uint32_t k_uLosslessFirstModule = 303;
     inline constexpr uint32_t k_uLosslessLastModule = 400;
 

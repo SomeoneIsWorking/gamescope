@@ -3,6 +3,7 @@
 
 #include "LosslessShaders.h"
 
+#include "DxbcTranslation.h"
 #include "PeResources.h"
 
 #include <cstring>
@@ -146,6 +147,30 @@ namespace framegen
             }
             return std::nullopt;
         }
+
+        // A translated module has no names or output formats, and its constants are whole registers.
+        std::optional<std::string> CheckTranslated( LosslessShader eShader, const LosslessShaderInterface_t &iface, const SpirvInterface_t &actual )
+        {
+            if ( actual.uLocalSize != std::array<uint32_t, 3>{ iface.uLocalSize, iface.uLocalSize, 1 } )
+                return std::format( "local size {}x{}x{}, expected {}x{}x1", actual.uLocalSize[ 0 ], actual.uLocalSize[ 1 ], actual.uLocalSize[ 2 ], iface.uLocalSize, iface.uLocalSize );
+            const std::map<uint32_t, SpirvDescriptor_t> expected = ExpectedDescriptors( eShader, iface );
+            for ( const auto &[ uBinding, descriptor ] : expected )
+            {
+                auto it = actual.descriptors.find( uBinding );
+                if ( it == actual.descriptors.end() || it->second.eKind != descriptor.eKind )
+                    return std::format( "binding {} is not the expected {}", uBinding, SpirvDescriptorKindName( descriptor.eKind ) );
+            }
+            if ( actual.descriptors.size() != expected.size() )
+                return std::format( "{} bindings, expected {}", actual.descriptors.size(), expected.size() );
+            return std::nullopt;
+        }
+
+        std::vector<uint32_t> WordsOf( const std::vector<uint8_t> &bytes )
+        {
+            std::vector<uint32_t> words( bytes.size() / sizeof( uint32_t ) );
+            memcpy( words.data(), bytes.data(), words.size() * sizeof( uint32_t ) );
+            return words;
+        }
     }
 
     LosslessShaderInterface_t GetLosslessShaderInterface( LosslessShader eShader, LosslessSizeMode eMode, bool bFp16 )
@@ -168,14 +193,18 @@ namespace framegen
         return k_Rows[ uint32_t( eShader ) ].pszName;
     }
 
-    uint32_t LosslessShaderResourceId( LosslessShader eShader, LosslessSizeMode eMode, bool bFp16 )
+    uint32_t LosslessDirect3DResourceId( LosslessShader eShader, LosslessSizeMode eMode )
     {
         const uint32_t uIndex = uint32_t( eShader );
         const uint32_t uFirstFlow = uint32_t( LosslessShader::FlowEntry );
-        const uint32_t uDxbc = uIndex < uFirstFlow
+        return uIndex < uFirstFlow
             ? k_uCopyResource + uIndex
             : ( eMode == LosslessSizeMode::Balanced ? k_uBalancedFirstResource : k_uPerformanceFirstResource ) + uIndex - uFirstFlow;
-        return uDxbc + ( bFp16 ? k_uFp16ResourceOffset : k_uFp32ResourceOffset );
+    }
+
+    uint32_t LosslessShaderResourceId( LosslessShader eShader, LosslessSizeMode eMode, bool bFp16 )
+    {
+        return LosslessDirect3DResourceId( eShader, eMode ) + ( bFp16 ? k_uFp16ResourceOffset : k_uFp32ResourceOffset );
     }
 
     std::optional<LosslessModules_t> ReadLosslessModules( const std::string &sDllPath, std::string &sError )
@@ -187,22 +216,29 @@ namespace framegen
         LosslessModules_t modules;
         modules.sFileVersion = oPe->FileVersion().value_or( "without a version" );
         modules.ulDllSize = oPe->FileSize();
-        for ( uint32_t uId = k_uLosslessFirstModule; uId <= k_uLosslessLastModule; uId++ )
+        auto Take = [&]( uint32_t uFirst, uint32_t uLast )
         {
-            if ( const std::optional<std::span<const uint8_t>> oBytes = oPe->Find( k_uPeResourceTypeRcData, uId ) )
-                modules.resources[ uId ].assign( oBytes->begin(), oBytes->end() );
-        }
+            for ( uint32_t uId = uFirst; uId <= uLast; uId++ )
+            {
+                if ( const std::optional<std::span<const uint8_t>> oBytes = oPe->Find( k_uPeResourceTypeRcData, uId ) )
+                    modules.resources[ uId ].assign( oBytes->begin(), oBytes->end() );
+            }
+        };
+        Take( k_uLosslessFirstModule, k_uLosslessLastModule );
+        if ( modules.resources.empty() )
+            Take( k_uLosslessFirstDirect3DModule, k_uLosslessLastDirect3DModule );
         return modules;
     }
 
-    std::optional<LosslessShaderSet_t> LoadLosslessShaders( const LosslessModules_t &modules, LosslessSizeMode eMode, bool bFp16, std::string &sError )
+    std::optional<LosslessShaderSet_t> LoadLosslessShaders( const LosslessModules_t &modules, LosslessSizeMode eMode, bool bFp16, bool bTranslate, std::string &sError )
     {
+        const bool bDirect3D = !modules.resources.empty() && modules.resources.rbegin()->first <= k_uLosslessLastDirect3DModule;
         LosslessShaderSet_t set;
         set.sFileVersion = modules.sFileVersion;
         for ( uint32_t i = 0; i < k_uLosslessShaderCount; i++ )
         {
             const LosslessShader eShader = LosslessShader( i );
-            const uint32_t uId = LosslessShaderResourceId( eShader, eMode, bFp16 );
+            const uint32_t uId = bDirect3D ? LosslessDirect3DResourceId( eShader, eMode ) : LosslessShaderResourceId( eShader, eMode, bFp16 );
             auto Refuse = [&]( const std::string &sReason )
             {
                 sError = std::format( "Lossless.dll {} ({} bytes): resource {} ({}): {}", set.sFileVersion, modules.ulDllSize, uId, LosslessShaderName( eShader ), sReason );
@@ -215,14 +251,19 @@ namespace framegen
             const std::vector<uint8_t> &bytes = it->second;
             if ( bytes.size() % sizeof( uint32_t ) )
                 return Refuse( std::format( "{} bytes is not whole SPIR-V words", bytes.size() ) );
+            if ( bDirect3D && !bTranslate )
+                return Refuse( "a Direct3D shader, which this device cannot run: it needs Vulkan 1.3" );
 
-            std::vector<uint32_t> words( bytes.size() / sizeof( uint32_t ) );
-            memcpy( words.data(), bytes.data(), bytes.size() );
             std::string sReflectError;
+            std::optional<std::vector<uint32_t>> oWords = bDirect3D ? TranslateDxbc( bytes, bFp16, sReflectError ) : WordsOf( bytes );
+            if ( !oWords )
+                return Refuse( sReflectError );
+            std::vector<uint32_t> words = std::move( *oWords );
             const std::optional<SpirvInterface_t> oInterface = ReflectSpirv( words, sReflectError );
             if ( !oInterface )
                 return Refuse( sReflectError );
-            if ( std::optional<std::string> oMismatch = CheckInterface( eShader, GetLosslessShaderInterface( eShader, eMode, bFp16 ), *oInterface ) )
+            const LosslessShaderInterface_t iface = GetLosslessShaderInterface( eShader, eMode, bFp16 );
+            if ( std::optional<std::string> oMismatch = bDirect3D ? CheckTranslated( eShader, iface, *oInterface ) : CheckInterface( eShader, iface, *oInterface ) )
                 return Refuse( *oMismatch );
 
             set.modules[ i ] = std::move( words );
