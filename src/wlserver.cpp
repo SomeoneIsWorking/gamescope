@@ -239,6 +239,21 @@ void xwayland_surface_commit(struct wlr_surface *wlr_surface) {
 	{
 		if ( xdg_surface->initial_commit && xdg_surface->role != WLR_XDG_SURFACE_ROLE_TOPLEVEL )
 			wlr_xdg_surface_schedule_configure( xdg_surface );
+
+		// A toplevel made the size of the screen that takes one size only since is given that size.
+		if ( xdg_surface->role == WLR_XDG_SURFACE_ROLE_TOPLEVEL && xdg_surface->toplevel )
+		{
+			struct wlr_xdg_toplevel *pToplevel = xdg_surface->toplevel;
+			const struct wlr_xdg_toplevel_state &state = pToplevel->current;
+			if ( pToplevel->scheduled.maximized &&
+			     state.min_width && state.min_width == state.max_width &&
+			     state.min_height && state.min_height == state.max_height )
+			{
+				wl_log.infof( "an xdg toplevel fixed its size: %dx%d", state.min_width, state.min_height );
+				wlr_xdg_toplevel_set_maximized( pToplevel, false );
+				wlr_xdg_toplevel_set_size( pToplevel, state.min_width, state.min_height );
+			}
+		}
 	}
 
 	VulkanWlrTexture_t *tex = (VulkanWlrTexture_t *) wlr_surface_get_texture( wlr_surface );
