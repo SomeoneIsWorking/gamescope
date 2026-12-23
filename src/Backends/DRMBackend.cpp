@@ -4158,7 +4158,10 @@ namespace gamescope
 			{
 				drm_log.errorf_errno( "flip error" );
 
-				if ( ret != -EBUSY && ret != -EACCES )
+				// The frame did not fit in graphics memory, as while a game fills it: a later one does.
+				const bool bNoRoom = ret == -ENOSPC || ret == -ENOMEM;
+
+				if ( ret != -EBUSY && ret != -EACCES && !bNoRoom )
 				{
 					drm_log.errorf( "fatal flip error, aborting" );
 					if ( isPageFlip )
@@ -4181,6 +4184,13 @@ namespace gamescope
 
 				if ( isPageFlip )
 					drm->uPendingFlipCount--;
+
+				if ( bNoRoom )
+				{
+					if ( drm->flags & DRM_MODE_ATOMIC_ALLOW_MODESET )
+						drm->needs_modeset = true;
+					force_repaint();
+				}
 
 				return ret;
 			} else {
