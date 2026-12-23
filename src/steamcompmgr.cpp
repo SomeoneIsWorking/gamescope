@@ -6089,8 +6089,13 @@ get_win_icon(xwayland_ctx_t* ctx, steamcompmgr_win_t* w)
 static void
 fill_x11_window( xwayland_ctx_t *ctx, steamcompmgr_win_t *w )
 {
-	if ( !w || w->type != steamcompmgr_win_type_t::XWAYLAND || g_bKeepWindowSizes || w->sizeHintsSpecified ||
-	     w->is_dialog || w->xwayland().transientFor != None || w->xwayland().a.override_redirect ||
+	if ( !w || w->type != steamcompmgr_win_type_t::XWAYLAND )
+		return;
+
+	// SDL makes a main window transient for the root to drop its decorations.
+	const Window transientFor = w->xwayland().transientFor;
+	const bool bDialog = transientFor == ctx->root ? false : w->is_dialog || transientFor != None;
+	if ( bDialog || g_bKeepWindowSizes || w->sizeHintsSpecified || w->xwayland().a.override_redirect ||
 	     win_maybe_a_dropdown( w ) || win_is_useless( w ) || window_is_steam( w ) ||
 	     ( w->filledWidth == ctx->root_width && w->filledHeight == ctx->root_height ) )
 		return;
