@@ -6870,6 +6870,37 @@ update_net_wm_state(uint32_t action, bool *value)
 	}
 }
 
+// A client learns that its state changed from _NET_WM_STATE on its window: SDL drops a resize while
+// the property still says fullscreen.
+static void
+publish_net_wm_state(xwayland_ctx_t *ctx, Window window, Atom state, bool set)
+{
+	std::vector<Atom> states;
+	Atom type;
+	int format;
+	unsigned long nitems;
+	unsigned long bytesAfter;
+	unsigned char *data = nullptr;
+	if (XGetWindowProperty(ctx->dpy, window, ctx->atoms.netWMStateAtom, 0, 2048, false,
+			XA_ATOM, &type, &format, &nitems, &bytesAfter, &data) == Success && data != nullptr) {
+		const Atom *props = (const Atom *)data;
+		states.assign(props, props + nitems);
+		XFree(data);
+	}
+
+	const auto found = std::find(states.begin(), states.end(), state);
+	if ((found != states.end()) == set)
+		return;
+
+	if (set)
+		states.push_back(state);
+	else
+		states.erase(found);
+
+	XChangeProperty(ctx->dpy, window, ctx->atoms.netWMStateAtom, XA_ATOM, 32, PropModeReplace,
+			(unsigned char *)states.data(), (int)states.size());
+}
+
 static void
 handle_net_wm_state(xwayland_ctx_t *ctx, steamcompmgr_win_t *w, XClientMessageEvent *ev)
 {
@@ -6878,12 +6909,15 @@ handle_net_wm_state(xwayland_ctx_t *ctx, steamcompmgr_win_t *w, XClientMessageEv
 	for (size_t i = 0; i < 2; i++) {
 		if (props[i] == ctx->atoms.netWMStateFullscreenAtom) {
 			update_net_wm_state(action, &w->isFullscreen);
+			publish_net_wm_state(ctx, w->xwayland().id, props[i], w->isFullscreen);
 			MakeFocusDirty();
 		} else if (props[i] == ctx->atoms.netWMStateSkipTaskbarAtom) {
 			update_net_wm_state(action, &w->skipTaskbar);
+			publish_net_wm_state(ctx, w->xwayland().id, props[i], w->skipTaskbar);
 			MakeFocusDirty();
 		} else if (props[i] == ctx->atoms.netWMStateSkipPagerAtom) {
 			update_net_wm_state(action, &w->skipPager);
+			publish_net_wm_state(ctx, w->xwayland().id, props[i], w->skipPager);
 			MakeFocusDirty();
 		} else if (props[i] != None) {
 			xwm_log.debugf("Unhandled NET_WM_STATE property change: %s", XGetAtomName(ctx->dpy, props[i]));
