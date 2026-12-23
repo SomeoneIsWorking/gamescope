@@ -1371,6 +1371,9 @@ window_is_steam_client( steamcompmgr_win_t *w )
 	return window_is_steam( w ) || w->steamAppID == 769 || w->bIsSteamPid || w->bIsSteamWebHelperPid;
 }
 
+// GAMESCOPE_KEEP_WINDOW_SIZES on the root: resizable windows are not made the size of the screen.
+static bool g_bKeepWindowSizes = false;
+
 // GAMESCOPE_HIDE_STEAM_CLIENT on the root keeps them out of focus and the composite.
 static bool
 window_is_hidden_steam_client( steamcompmgr_win_t *w )
@@ -5340,6 +5343,23 @@ steamcompmgr_xdg_determine_and_apply_focus( const std::vector< steamcompmgr_win_
 	pick_primary_focus_and_override( &g_steamcompmgr_xdg_focus, None, vecPossibleFocusWindows, false, vecFocuscontrolAppIDs, 0, eStrategy );
 }
 
+// Resizes a resizable XDG window to the X11 windows' screen, once per screen size: a window that
+// picks its own size again keeps it.
+static void
+fill_xdg_window( xwayland_ctx_t *root_ctx, steamcompmgr_win_t *w )
+{
+	if ( !w || w->type != steamcompmgr_win_type_t::XDG || g_bKeepWindowSizes ||
+	     ( w->filledWidth == root_ctx->root_width && w->filledHeight == root_ctx->root_height ) )
+		return;
+
+	w->filledWidth = root_ctx->root_width;
+	w->filledHeight = root_ctx->root_height;
+
+	wlserver_lock();
+	wlserver_fill_xdg_toplevel( w->main_surface(), w->filledWidth, w->filledHeight );
+	wlserver_unlock();
+}
+
 uint32_t g_focusedBaseAppId = 0;
 
 static void
@@ -5496,6 +5516,8 @@ determine_and_apply_focus( global_focus_t *pFocus )
 	gameFocused = pick_primary_focus_and_override( pFocus, root_ctx->focusControlWindow, vecPossibleFocusWindows, true, vecFocuscontrolAppIDs,
 		pFocus->ulVirtualFocusKey,
 		gamescope::cv_backend_virtual_connector_strategy );
+
+	fill_xdg_window( root_ctx, pFocus->focusWindow );
 
 	if ( pFocus->overrideWindow != previousLocalFocus.overrideWindow )
 	{
@@ -6078,7 +6100,11 @@ handle_desktop_window(steamcompmgr_win_t *w)
 
 	xwayland_ctx_t *ctx = w->xwayland().ctx;
 
-	if ( w->sizeHintsSpecified && !(window_is_fullscreen( w ) || ctx->force_windows_fullscreen) )
+	const bool bFullscreen = window_is_fullscreen( w ) || ctx->force_windows_fullscreen;
+	if ( g_bKeepWindowSizes && !w->sizeHintsSpecified && !bFullscreen )
+		return;
+
+	if ( w->sizeHintsSpecified && !bFullscreen )
 	{
 		if ((unsigned)w->GetGeometry().nWidth != w->requestedWidth || (unsigned)w->GetGeometry().nHeight != w->requestedHeight)
 		{
@@ -7853,6 +7879,11 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
 		if ( set_sdr_input_gain( bit_cast<float>(val) ) )
 			hasRepaint = true;
 	}
+	if ( ev->atom == ctx->atoms.gamescopeKeepWindowSizes )
+	{
+		g_bKeepWindowSizes = !!get_prop( ctx, ctx->root, ctx->atoms.gamescopeKeepWindowSizes, 0 );
+		MakeFocusDirty();
+	}
 	if ( ev->atom == ctx->atoms.gamescopeForceWindowsFullscreen )
 	{
 		ctx->force_windows_fullscreen = !!get_prop( ctx, ctx->root, ctx->atoms.gamescopeForceWindowsFullscreen, 0 );
@@ -9482,6 +9513,7 @@ void init_xwayland_ctx(uint32_t serverId, gamescope_xwayland_server_t *xwayland_
 	ctx->atoms.gamescopeHDRTonemapOperator = XInternAtom( ctx->dpy, "GAMESCOPE_HDR_TONEMAP_OPERATOR", false );
 
 	ctx->atoms.gamescopeForceWindowsFullscreen = XInternAtom( ctx->dpy, "GAMESCOPE_FORCE_WINDOWS_FULLSCREEN", false );
+	ctx->atoms.gamescopeKeepWindowSizes = XInternAtom( ctx->dpy, "GAMESCOPE_KEEP_WINDOW_SIZES", false );
 	ctx->atoms.gamescopeHideSteamClient = XInternAtom( ctx->dpy, "GAMESCOPE_HIDE_STEAM_CLIENT", false );
 	ctx->atoms.gamescopeNestedHidden = XInternAtom( ctx->dpy, "GAMESCOPE_NESTED_HIDDEN", false );
 

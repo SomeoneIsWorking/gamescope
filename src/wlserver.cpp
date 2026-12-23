@@ -2960,6 +2960,37 @@ struct wlr_surface *wlserver_surface_to_override_surface( struct wlr_surface *pS
 	return pSurface;
 }
 
+void wlserver_fill_xdg_toplevel( struct wlr_surface *pSurface, int nWidth, int nHeight )
+{
+	assert( wlserver_is_lock_held() );
+
+	struct wlr_xdg_surface *pXdgSurface = pSurface ? wlr_xdg_surface_try_from_wlr_surface( pSurface ) : nullptr;
+	if ( !pXdgSurface || pXdgSurface->role != WLR_XDG_SURFACE_ROLE_TOPLEVEL || !pXdgSurface->toplevel )
+		return;
+
+	struct wlr_xdg_toplevel *pToplevel = pXdgSurface->toplevel;
+	const struct wlr_xdg_toplevel_state &state = pToplevel->current;
+
+	// A dialog, or a window that takes one size only.
+	if ( pToplevel->parent ||
+	     ( state.min_width && state.min_width == state.max_width ) ||
+	     ( state.min_height && state.min_height == state.max_height ) )
+		return;
+
+	if ( state.max_width )
+		nWidth = std::min( nWidth, state.max_width );
+	if ( state.max_height )
+		nHeight = std::min( nHeight, state.max_height );
+
+	if ( pSurface->current.width >= nWidth && pSurface->current.height >= nHeight )
+		return;
+
+	wl_log.infof( "filling the screen with an xdg toplevel: %dx%d -> %dx%d",
+		pSurface->current.width, pSurface->current.height, nWidth, nHeight );
+	wlr_xdg_toplevel_set_maximized( pToplevel, true );
+	wlr_xdg_toplevel_set_size( pToplevel, nWidth, nHeight );
+}
+
 std::pair<int, int> wlserver_get_surface_extent( struct wlr_surface *pSurface )
 {
 	assert( wlserver_is_lock_held() );
