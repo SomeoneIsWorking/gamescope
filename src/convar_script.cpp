@@ -26,7 +26,10 @@ namespace gamescope
                     "name", &ConVar<T>::m_pszName,
                     "description", &ConVar<T>::m_pszDescription,
                     "call", &ConVar<T>::CallWithArgString,
-                    "value", &ConVar<T>::m_Value );
+                    // Through SetValue, so a write runs the convar's callback.
+                    "value", sol::property(
+                        []( const ConVar<T> &cv ) -> const T & { return cv.m_Value; },
+                        []( ConVar<T> &cv, T value ) { cv.SetValue( value ); } ) );
             }
         };
     }
