@@ -175,6 +175,28 @@ namespace gamescope
 			return false;
 		}
 
+		virtual bool SetOutputMode( uint32_t uWidth, uint32_t uHeight, int nRefreshmHz ) override
+		{
+			static constexpr uint32_t k_uMaxSize = 16384;
+			if ( uWidth == 0 || uWidth > k_uMaxSize || uHeight == 0 || uHeight > k_uMaxSize || nRefreshmHz < 0 )
+				return false;
+
+			// Windows are fitted to the nested size, the output's own unless -w and -h gave another.
+			if ( g_nNestedWidth == (int)g_nOutputWidth && g_nNestedHeight == (int)g_nOutputHeight )
+			{
+				g_nNestedWidth = uWidth;
+				g_nNestedHeight = uHeight;
+			}
+			g_nOutputWidth = uWidth;
+			g_nOutputHeight = uHeight;
+			if ( nRefreshmHz > 0 )
+			{
+				g_nOutputRefresh = nRefreshmHz;
+				g_nNestedRefresh = nRefreshmHz;
+			}
+			return true;
+		}
+
 		virtual std::shared_ptr<BackendBlob> CreateBackendBlob( const std::type_info &type, std::span<const uint8_t> data ) override
 		{
 			return std::make_shared<BackendBlob>( data );

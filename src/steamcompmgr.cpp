@@ -7692,8 +7692,9 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
 
 			if ( !allowSuperRes )
 			{
-				width = std::min<int>(width, currentOutputWidth);
-				height = std::min<int>(height, currentOutputHeight);
+				// The output as it is now: GAMESCOPE_OUTPUT_MODE may have changed it just before.
+				width = std::min<int>(width, g_nOutputWidth);
+				height = std::min<int>(height, g_nOutputHeight);
 			}
 
 			gamescope_xwayland_server_t *server = wlserver_get_xwayland_server( server_idx );
@@ -7955,6 +7956,25 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
 		uint32_t val = get_prop( ctx, ctx->root, ctx->atoms.gamescopeSDRInputGain, 0 );
 		if ( set_sdr_input_gain( bit_cast<float>(val) ) )
 			hasRepaint = true;
+	}
+	if ( ev->atom == ctx->atoms.gamescopeOutputMode )
+	{
+		// Width, height and Hz. The X11 screen keeps its mode, so a running game is not resized.
+		std::vector< uint32_t > output_mode;
+		if ( get_prop( ctx, ctx->root, ctx->atoms.gamescopeOutputMode, output_mode ) && output_mode.size() == 3 )
+		{
+			constexpr uint32_t k_uMaxHz = 1000;
+			if ( output_mode[ 2 ] <= k_uMaxHz &&
+				 GetBackend()->SetOutputMode( output_mode[ 0 ], output_mode[ 1 ], gamescope::ConvertHztomHz( (int)output_mode[ 2 ] ) ) )
+			{
+				xwm_log.infof( "the output is %ux%u at %d Hz", g_nOutputWidth, g_nOutputHeight, gamescope::ConvertmHzToHz( g_nOutputRefresh ) );
+				hasRepaint = true;
+			}
+			else
+			{
+				xwm_log.errorf( "GAMESCOPE_OUTPUT_MODE: cannot be %ux%u at %u Hz", output_mode[ 0 ], output_mode[ 1 ], output_mode[ 2 ] );
+			}
+		}
 	}
 	if ( ev->atom == ctx->atoms.gamescopeKeepWindowSizes )
 	{
@@ -9591,6 +9611,7 @@ void init_xwayland_ctx(uint32_t serverId, gamescope_xwayland_server_t *xwayland_
 
 	ctx->atoms.gamescopeForceWindowsFullscreen = XInternAtom( ctx->dpy, "GAMESCOPE_FORCE_WINDOWS_FULLSCREEN", false );
 	ctx->atoms.gamescopeKeepWindowSizes = XInternAtom( ctx->dpy, "GAMESCOPE_KEEP_WINDOW_SIZES", false );
+	ctx->atoms.gamescopeOutputMode = XInternAtom( ctx->dpy, "GAMESCOPE_OUTPUT_MODE", false );
 	ctx->atoms.gamescopeHideSteamClient = XInternAtom( ctx->dpy, "GAMESCOPE_HIDE_STEAM_CLIENT", false );
 	ctx->atoms.gamescopeNestedHidden = XInternAtom( ctx->dpy, "GAMESCOPE_NESTED_HIDDEN", false );
 
@@ -10860,7 +10881,16 @@ steamcompmgr_main(int argc, char **argv)
 			 currentHDRCapable != bOutputHDRCapable ||
 			 currentHDRForce != g_bForceHDRSupportDebug )
 		{
-			if ( g_nXWaylandCount > 1 )
+			if ( g_bScreenFollowsOutput )
+			{
+				g_nNestedWidth = g_nOutputWidth;
+				g_nNestedHeight = g_nOutputHeight;
+				wlserver_lock();
+				for ( size_t i = 0; wlserver_get_xwayland_server( i ); i++ )
+					wlserver_set_xwayland_server_mode( i, g_nOutputWidth, g_nOutputHeight, g_nOutputRefresh );
+				wlserver_unlock();
+			}
+			else if ( g_nXWaylandCount > 1 )
 			{
 				g_nNestedHeight = ( g_nNestedWidth * g_nOutputHeight ) / g_nOutputWidth;
 				wlserver_lock();

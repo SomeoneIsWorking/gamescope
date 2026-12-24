@@ -231,6 +231,7 @@ struct xwayland_ctx_t final : public gamescope::IWaitable
 
 		Atom gamescopeForceWindowsFullscreen;
 		Atom gamescopeKeepWindowSizes;
+		Atom gamescopeOutputMode;
 		Atom gamescopeHideSteamClient;
 		Atom gamescopeNestedHidden;
 

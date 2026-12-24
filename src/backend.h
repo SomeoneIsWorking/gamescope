@@ -328,6 +328,9 @@ namespace gamescope
 
         virtual void DirtyState( bool bForce = false, bool bForceModeset = false ) = 0;
         virtual bool PollState() = 0;
+        // Gives an output that is not a real display another size and rate, 0 mHz keeping the
+        // rate; false where the output has its own or the mode is no mode.
+        virtual bool SetOutputMode( uint32_t uWidth, uint32_t uHeight, int nRefreshmHz ) = 0;
 
         virtual std::shared_ptr<BackendBlob> CreateBackendBlob( const std::type_info &type, std::span<const uint8_t> data ) = 0;
         template <typename T>
@@ -422,6 +425,8 @@ namespace gamescope
     class CBaseBackend : public IBackend
     {
     public:
+        virtual bool SetOutputMode( uint32_t uWidth, uint32_t uHeight, int nRefreshmHz ) override { return false; }
+
         virtual bool HackTemporarySetDynamicRefresh( int nRefresh ) override { return false; }
         virtual void HackUpdatePatchedEdid() override {}
 
