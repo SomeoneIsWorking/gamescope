@@ -71,6 +71,7 @@ struct wlserver_xdg_surface_info
 	struct wl_listener map;
 	struct wl_listener unmap;
 	struct wl_listener set_title;
+	struct wl_listener toplevel_destroy;
 	struct wl_listener destroy;
 };
 

@@ -650,6 +650,7 @@ static void wlserver_xdg_surface_info_finish( struct wlserver_xdg_surface_info *
 	wl_list_remove( &info->map.link );
 	wl_list_remove( &info->unmap.link );
 	wl_list_remove( &info->set_title.link );
+	wl_list_remove( &info->toplevel_destroy.link );
 	wl_list_remove( &info->destroy.link );
 }
 
@@ -2274,6 +2275,17 @@ static void xdg_toplevel_set_title(struct wl_listener *listener, void *data) {
 	wlserver_set_window_title( info->win->xdg().id, title ? title : "" );
 }
 
+// The toplevel goes before its xdg_surface does, and wlroots wants no listener left on it.
+static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
+	struct wlserver_xdg_surface_info* info =
+		wl_container_of(listener, info, toplevel_destroy);
+
+	wl_list_remove(&info->set_title.link);
+	wl_list_init(&info->set_title.link);
+	wl_list_remove(&info->toplevel_destroy.link);
+	wl_list_init(&info->toplevel_destroy.link);
+}
+
 static void waylandy_surface_destroy(struct wl_listener *listener, void *data) {
 	struct wlserver_xdg_surface_info* info =
 		wl_container_of(listener, info, destroy);
@@ -2341,6 +2353,7 @@ wlserver_xdg_surface_info* waylandy_type_surface_new(struct wl_client *client, s
 	xdg_surface_info->unmap.notify = xdg_surface_unmap;
 	wl_signal_add(&surface->events.unmap, &xdg_surface_info->unmap);
 	wl_list_init(&xdg_surface_info->set_title.link);
+	wl_list_init(&xdg_surface_info->toplevel_destroy.link);
 
 	for (auto it = g_PendingCommits.begin(); it != g_PendingCommits.end();)
 	{
@@ -2376,6 +2389,8 @@ void xdg_toplevel_new(struct wl_listener *listener, void *data)
 	surface_info->xdg_surface = xdg_surface;
 	surface_info->set_title.notify = xdg_toplevel_set_title;
 	wl_signal_add(&toplevel->events.set_title, &surface_info->set_title);
+	surface_info->toplevel_destroy.notify = xdg_toplevel_destroy;
+	wl_signal_add(&toplevel->events.destroy, &surface_info->toplevel_destroy);
 }
 
 
