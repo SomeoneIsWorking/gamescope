@@ -629,8 +629,11 @@ static void handle_wl_surface_commit( struct wl_listener *l, void *data )
 	xwayland_surface_commit(surf->wlr);
 }
 
+static void wlserver_set_window_title( uint32_t window, std::string title );
+
 static void wlserver_xdg_surface_info_finish( struct wlserver_xdg_surface_info *info )
 {
+	wlserver_set_window_title( info->win->xdg().id, {} );
 	{
 		std::unique_lock lock( g_wlserver_xdg_shell_windows_lock );
 		std::erase_if( wlserver.xdg_wins,
@@ -646,6 +649,7 @@ static void wlserver_xdg_surface_info_finish( struct wlserver_xdg_surface_info *
 
 	wl_list_remove( &info->map.link );
 	wl_list_remove( &info->unmap.link );
+	wl_list_remove( &info->set_title.link );
 	wl_list_remove( &info->destroy.link );
 }
 
@@ -1565,11 +1569,61 @@ static void gamescope_windows_send_focusable_to( wl_resource *resource )
 	wl_array_release( &triples );
 }
 
+static bool gamescope_windows_lists( const std::vector<uint32_t> &triples, uint32_t window )
+{
+	for ( size_t i = 0; i < triples.size(); i += 3 )
+	{
+		if ( triples[ i ] == window )
+			return true;
+	}
+	return false;
+}
+
+static void gamescope_windows_send_title_to( wl_resource *resource, uint32_t window )
+{
+	if ( wl_resource_get_version( resource ) < GAMESCOPE_WINDOWS_TITLE_SINCE_VERSION )
+		return;
+	const auto title = wlserver.window_titles.find( window );
+	gamescope_windows_send_title( resource, window, title != wlserver.window_titles.end() ? title->second.c_str() : "" );
+}
+
+// With the lock held.
+static void wlserver_set_window_title( uint32_t window, std::string title )
+{
+	const auto known = wlserver.window_titles.find( window );
+	if ( title == ( known != wlserver.window_titles.end() ? known->second : std::string{} ) )
+		return;
+	if ( title.empty() )
+		wlserver.window_titles.erase( known );
+	else
+		wlserver.window_titles[ window ] = std::move( title );
+
+	if ( gamescope_windows_lists( wlserver.focusable_windows, window ) )
+	{
+		for ( wl_resource *resource : wlserver.gamescope_windows )
+			gamescope_windows_send_title_to( resource, window );
+	}
+}
+
+void wlserver_send_window_title( uint32_t window, std::string title )
+{
+	wlserver_lock();
+	wlserver_set_window_title( window, std::move( title ) );
+	wlserver_unlock();
+}
+
 void wlserver_send_focusable_windows( const std::vector<uint32_t> &triples )
 {
 	wlserver_lock();
 	if ( triples != wlserver.focusable_windows )
 	{
+		for ( size_t i = 0; i < triples.size(); i += 3 )
+		{
+			if ( gamescope_windows_lists( wlserver.focusable_windows, triples[ i ] ) )
+				continue;
+			for ( wl_resource *resource : wlserver.gamescope_windows )
+				gamescope_windows_send_title_to( resource, triples[ i ] );
+		}
 		wlserver.focusable_windows = triples;
 		for ( wl_resource *resource : wlserver.gamescope_windows )
 			gamescope_windows_send_focusable_to( resource );
@@ -1637,6 +1691,8 @@ static void gamescope_windows_bind( struct wl_client *client, void *data, uint32
 	{
 		std::erase( wlserver.gamescope_windows, resource );
 	});
+	for ( size_t i = 0; i < wlserver.focusable_windows.size(); i += 3 )
+		gamescope_windows_send_title_to( resource, wlserver.focusable_windows[ i ] );
 	gamescope_windows_send_focusable_to( resource );
 	gamescope_windows_send_focused( resource, wlserver.focused_window );
 	if ( version >= GAMESCOPE_WINDOWS_FOCUSED_SIZE_SINCE_VERSION )
@@ -2210,6 +2266,14 @@ static void xdg_surface_unmap(struct wl_listener *listener, void *data) {
 	wlserver.xdg_dirty = true;
 }
 
+static void xdg_toplevel_set_title(struct wl_listener *listener, void *data) {
+	struct wlserver_xdg_surface_info* info =
+		wl_container_of(listener, info, set_title);
+
+	const char *title = info->xdg_surface->toplevel->title;
+	wlserver_set_window_title( info->win->xdg().id, title ? title : "" );
+}
+
 static void waylandy_surface_destroy(struct wl_listener *listener, void *data) {
 	struct wlserver_xdg_surface_info* info =
 		wl_container_of(listener, info, destroy);
@@ -2276,6 +2340,7 @@ wlserver_xdg_surface_info* waylandy_type_surface_new(struct wl_client *client, s
 	wl_signal_add(&surface->events.map, &xdg_surface_info->map);
 	xdg_surface_info->unmap.notify = xdg_surface_unmap;
 	wl_signal_add(&surface->events.unmap, &xdg_surface_info->unmap);
+	wl_list_init(&xdg_surface_info->set_title.link);
 
 	for (auto it = g_PendingCommits.begin(); it != g_PendingCommits.end();)
 	{
@@ -2309,6 +2374,8 @@ void xdg_toplevel_new(struct wl_listener *listener, void *data)
 	wl_signal_add(&xdg_surface->events.destroy, &surface_info->destroy);
 
 	surface_info->xdg_surface = xdg_surface;
+	surface_info->set_title.notify = xdg_toplevel_set_title;
+	wl_signal_add(&toplevel->events.set_title, &surface_info->set_title);
 }
 
 

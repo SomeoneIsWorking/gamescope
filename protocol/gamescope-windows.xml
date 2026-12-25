@@ -29,7 +29,7 @@
     connection to follow them.
   </description>
 
-  <interface name="gamescope_windows" version="2">
+  <interface name="gamescope_windows" version="3">
     <request name="destroy" type="destructor"></request>
 
     <event name="focusable">
@@ -64,6 +64,16 @@
         it to lock the mouse.
       </description>
       <arg name="empty" type="uint"/>
+    </event>
+
+    <event name="title" since="3">
+      <description summary="the title of a window gamescope could focus">
+        Sent on bind for every window of the focusable list, for a window that
+        joins it before the list that names it, and whenever a listed window's
+        title changes. UTF-8; empty when the window has none.
+      </description>
+      <arg name="window" type="uint"/>
+      <arg name="title" type="string"/>
     </event>
   </interface>
 

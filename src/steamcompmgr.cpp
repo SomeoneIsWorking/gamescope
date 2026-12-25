@@ -6017,19 +6017,12 @@ get_win_title(xwayland_ctx_t *ctx, steamcompmgr_win_t *w, Atom atom)
 {
 	assert(atom == XA_WM_NAME || atom == ctx->atoms.netWMNameAtom);
 
-	// Allocates a title we are meant to free,
-	// let's re-use this allocation for w->title :)
-	XTextProperty tp;
+	XTextProperty tp = {};
 	XGetTextProperty( ctx->dpy, w->xwayland().id, &tp, atom );
+	defer( if ( tp.value ) XFree( tp.value ); );
 
-	bool is_utf8;
-	if (tp.encoding == ctx->atoms.utf8StringAtom) {
-		is_utf8 = true;
-	} else if (tp.encoding == XA_STRING) {
-		is_utf8 = false;
-	} else {
-		return;
-	}
+	// _NET_WM_NAME is UTF-8; WM_NAME is Latin-1, or text in the client's locale.
+	const bool is_utf8 = tp.encoding == ctx->atoms.utf8StringAtom;
 
 	if (!is_utf8 && w->utf8_title) {
 		/* Clients usually set both the non-UTF8 title and the UTF8 title
@@ -6038,13 +6031,27 @@ get_win_title(xwayland_ctx_t *ctx, steamcompmgr_win_t *w, Atom atom)
 		return;
 	}
 
-	if (tp.nitems > 0) {
-		// Ride off the allocation from XGetTextProperty.
-		w->title = std::make_shared<std::string>((const char *)tp.value);
-	} else {
-		w->title = NULL;
+	std::string title;
+	if ( tp.value && tp.nitems > 0 && tp.format == 8 )
+	{
+		if ( is_utf8 )
+		{
+			title = (const char *)tp.value;
+		}
+		else
+		{
+			char **ppList = nullptr;
+			int nCount = 0;
+			if ( Xutf8TextPropertyToTextList( ctx->dpy, &tp, &ppList, &nCount ) >= Success && ppList && nCount > 0 )
+				title = ppList[ 0 ];
+			if ( ppList )
+				XFreeStringList( ppList );
+		}
 	}
-	w->utf8_title = is_utf8;
+
+	w->title = title.empty() ? nullptr : std::make_shared<std::string>( title );
+	w->utf8_title = is_utf8 && !title.empty();
+	wlserver_send_window_title( w->id(), std::move( title ) );
 }
 
 static void
@@ -6684,6 +6691,7 @@ finish_destroy_win(xwayland_ctx_t *ctx, Window id, bool gone)
                 w->commit_queue.clear();
 			}
 
+			wlserver_send_window_title( w->id(), {} );
 			wlserver_lock();
 			wlserver_x11_surface_info_finish( &w->xwayland().surface );
 			wlserver_unlock();
